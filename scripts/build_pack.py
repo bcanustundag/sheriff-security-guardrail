@@ -345,7 +345,7 @@ def main():
            "Detected automatically from the project folder on %s; not reviewed by a person unless noted." % profile["scanned"][:10], "",
            "| | Value | Basis |", "|---|---|---|",
            "| Domain | %s | %s |" % (cell(facts["domain"]), cell(source("domain"))),
-           "| Data held | %s | %s |" % (cell(", ".join(facts["data"]) or "none found"), cell(evidence.get("personal") or evidence.get("special"))),
+           "| Data held | %s | %s |" % (cell(", ".join(facts["data"]) or "none found"), cell(evidence.get("personal") or evidence.get("accounts") or evidence.get("special"))),
            "| Features | %s | from dependencies and source |" % cell(", ".join(facts["features"]) or "none found"),
            "| Stage | %s | %s |" % (cell(facts["stage"]), cell(source("stage"))),
            "| Exposure | %s | %s |" % (cell(facts["exposure"]), cell(source("exposure"))), "",

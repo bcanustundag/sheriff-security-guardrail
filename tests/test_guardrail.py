@@ -530,6 +530,36 @@ class Verified(Project):
         self.assertIn("0 verified, 1 reported as verified", out.stdout, out.stderr)
 
 
+class DataHeld(Project):
+    def data(self):
+        return project_profile.scan_facts(self.project)[0]["data"]
+
+    def test_the_pack_this_tool_wrote_is_not_read_back(self):
+        self.write("security/evidence-pack/evidence-pack.html", "<p>email address, phone number</p>")
+        facts = project_profile.scan_facts(self.project)[0]
+        self.assertEqual([], facts["data"])
+        self.assertNotIn("web", facts["features"])
+
+    def test_an_iphone_is_not_a_phone_number(self):
+        self.write("src/shell.js", "const isMac = /Mac|iPhone|iPad/.test(navigator.platform)\n")
+        self.assertEqual([], self.data())
+
+    def test_sign_in_accounts_alone_are_accounts(self):
+        self.write("src/Data/Snapshot.cs", 'b.ToTable("AspNetUsers"); b.Property<string>("Email"); '
+                   'b.Property<string>("PhoneNumber"); b.Property<string>("PasswordHash");\n')
+        self.assertEqual(["accounts"], self.data())
+        levels = project_profile.refresh(self.project)["levels"]
+        self.assertEqual("light", levels["personal-data"]["level"])
+
+    def test_an_email_outside_the_sign_in_code_is_personal(self):
+        self.write("db/schema.sql", "create table customers (id int, email text);\n")
+        self.assertEqual(["personal"], self.data())
+
+    def test_an_account_that_holds_more_than_a_login_needs_is_personal(self):
+        self.write("db/schema.sql", "create table users (email text, password_hash text, birth_date date);\n")
+        self.assertEqual(["personal"], self.data())
+
+
 class Exposure(Project):
     def facts(self):
         return project_profile.scan_facts(self.project)

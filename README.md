@@ -64,6 +64,11 @@ confirm anything. Fixed rules in `scripts/project_profile.py` turn what it found
   Express routes registered above the check. Sign-in pages and static files don't count. If anything
   else answers without a sign-in (a webhook, a cron endpoint, a share link), the profile names it and
   abuse is not lowered. The same holds when the exceptions are decided in code the scan can't follow.
+- Data held is `personal`, `accounts`, `special`, `payment` or nothing. `accounts` means the only
+  personal fields are the email or phone of the people who sign in, found in the sign-in code itself.
+  Those are still personal data in law, but the app does not process anyone else's, so the personal-data
+  topic stays light. A customer table with an email, or an account that also holds a birth date or an
+  address, counts as `personal`.
 - A feature the scan never found counts as standard when a prompt introduces it.
 - There is a floor: when the app holds personal data and is not internal, personal data, access control
   and secrets never drop below standard.

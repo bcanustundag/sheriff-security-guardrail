@@ -56,6 +56,7 @@ FEATURE_DEPS = {
 }
 
 SOURCE_HINTS = {
+    "web": re.compile(r"WebApplication\.CreateBuilder|MapRazorComponents|MapControllers|\[ApiController\]"),
     "auth": re.compile(r"\b(login|log_in|signin|sign_in|password_hash|bcrypt|jwt|session_id)\b", re.I),
     "database": re.compile(r"\b(create table|insert into|select .{1,60} from)\b", re.I),
     "upload": re.compile(r"\b(multipart/form-data|upload_file|file_upload|uploadfile)\b", re.I),
@@ -124,9 +125,16 @@ def left_out(text):
 
 # Both are matched against text whose identifiers were split into words (see words()), so
 # patient_id, patientId and "patient" all count.
+# "iPhone" splits into "i Phone": a device name, not a phone number.
 PERSONAL = re.compile(
-    r"\b(e ?mail|phone|telefon|first ?name|last ?name|full ?name|birth ?date|date of birth|dob|"
+    r"\b(e ?mail|(?<!\bi )phone|telefon|first ?name|last ?name|full ?name|birth ?date|date of birth|dob|"
     r"home ?address|adres|passport|national ?id|tc ?kimlik|ssn)\b", re.I)
+# The email or phone of a sign-in account is the least a login needs. When those are the only personal
+# fields, and they sit in the sign-in code itself, the app holds accounts and no other personal data.
+ACCOUNT_FIELD = re.compile(r"(?i)^(e ?mail|phone|telefon)$")
+SIGN_IN_CODE = re.compile(r"(?i)password ?hash|hashed ?password|identity ?user|asp ?net ?users|normalized ?email|"
+                          r"security ?stamp|next ?auth|passport|abstract ?user|django\.contrib\.auth|passkey|"
+                          r"email ?sender|sign ?in ?manager|user ?manager")
 # Only words that say what the app is about. Words with an everyday technical meaning stay out:
 # "diagnose" (debugging), "checkout" (git), "sku" (any parts list), "grade", "loan" (of a device).
 DOMAINS = [  # checked in this order; the first that is well supported wins
@@ -216,7 +224,7 @@ def scan_facts(project):
             features.add(feature)
             evidence[feature] = "dependency: " + ", ".join(hit[:4])
 
-    personal_files, domain_files = [], {name: [] for name, _ in DOMAINS}
+    personal_files, beyond_accounts, domain_files = [], [], {name: [] for name, _ in DOMAINS}
     domain_terms = {name: set() for name, _ in DOMAINS}
     code_files, has_tests, readme_text, seen = 0, False, "", 0
     deploy = [f for f in DEPLOY_FILES if os.path.exists(os.path.join(project, f))]
@@ -235,6 +243,8 @@ def scan_facts(project):
             seen += 1
             path = os.path.join(root, name)
             rel = os.path.relpath(path, project)
+            if common.is_own_file(rel):
+                continue  # the pack this tool wrote describes the project; it is not the project
             try:
                 with open(path, encoding="utf-8", errors="ignore") as f:
                     text = f.read(MAX_BYTES)
@@ -248,8 +258,11 @@ def scan_facts(project):
                 has_tests = True
                 continue  # test fixtures are not evidence of what the app holds
             plain = words(text)
-            if PERSONAL.search(plain):
+            fields = {m.group(1).lower() for m in PERSONAL.finditer(plain)}
+            if fields:
                 personal_files.append(rel)
+                if not all(ACCOUNT_FIELD.match(f) for f in fields) or not SIGN_IN_CODE.search(plain):
+                    beyond_accounts.append(rel)
             about = words(model_only(text)) if ext in SCHEMA_EXT else plain
             for domain, pattern in DOMAINS:
                 terms = {re.sub(r"\W", "", t.lower()).rstrip("s") for t in pattern.findall(about)}
@@ -282,9 +295,12 @@ def scan_facts(project):
     evidence.setdefault("domain", "no domain-specific terms found")
 
     data = []
-    if personal_files:
+    if beyond_accounts:
         data.append("personal")
-        evidence["personal"] = "personal fields in " + ", ".join(personal_files[:3])
+        evidence["personal"] = "personal fields in " + ", ".join(beyond_accounts[:3])
+    elif personal_files:
+        data.append("accounts")
+        evidence["accounts"] = ("only the email or phone of sign-in accounts, in " + ", ".join(personal_files[:3]))
     if domain in ("health", "education"):
         data.append("special")
         evidence["special"] = "%s domain: health data or data about minors is likely" % domain
@@ -354,6 +370,8 @@ def compute_levels(facts, overrides, topic_ids):
         put("personal-data", "strict", why_sensitive)
     elif personal:
         put("personal-data", "standard", "personal fields found in the code")
+    elif "accounts" in data:
+        put("personal-data", "light", "the only personal fields are the email or phone of sign-in accounts")
     else:
         put("personal-data", "light", "no personal data found in the code")
 
