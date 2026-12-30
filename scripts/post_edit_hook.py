@@ -16,7 +16,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import checks  # noqa: E402
 import code_triggers  # noqa: E402
 import common  # noqa: E402
+import guard_events  # noqa: E402
+import output_guard  # noqa: E402
 import project_profile  # noqa: E402
+import read_guard  # noqa: E402
 import topic_context  # noqa: E402
 
 MAX_SCAN = 100
@@ -56,11 +59,54 @@ def topics_from_code(project, state, data, rels):
     return "\n".join(lines).rstrip()
 
 
+def printed_secrets(project, data):
+    """For a shell command whose output held a credential: the answer that swaps in the cleaned output."""
+    if data.get("tool_name") != "Bash" or read_guard.allowed(project):
+        return {}
+    cleaned, kinds = output_guard.redact(data.get("tool_response"))
+    if not kinds:
+        return {}
+    what = ", ".join(kinds)
+    guard_events.log(project, "output-redacted", what)
+    return {"hookSpecificOutput": {"hookEventName": "PostToolUse", "updatedToolOutput": cleaned, "additionalContext": (
+        "[sheriff-security-guardrail] The command's output held %s. Those lines were removed before you saw "
+        "them; the rest is unchanged. Work from the variable or file name. Tell the user in one sentence that "
+        "the command prints a secret, and do not run it again to see the value." % what)}}
+
+
+def merged(first, second):
+    """Two hook answers as one: contexts joined, every other key kept."""
+    out = dict(second)
+    out.update({k: v for k, v in first.items() if k != "hookSpecificOutput"})
+    a, b = first.get("hookSpecificOutput") or {}, second.get("hookSpecificOutput") or {}
+    if a or b:
+        both = dict(b)
+        both.update(a)
+        context = "\n\n".join(x for x in (a.get("additionalContext"), b.get("additionalContext")) if x)
+        if context:
+            both["additionalContext"] = context
+        out["hookSpecificOutput"] = both
+    return out
+
+
 def main():
     try:
         data = json.load(sys.stdin)
     except Exception:
         return
+    project = common.load_state(data.get("session_id") or "unknown").get("project") \
+        or common.project_root(data.get("cwd") or os.getcwd())
+    try:
+        first = printed_secrets(project, data)
+    except Exception:
+        first = {}  # the output check must not get in the way of the rest
+    answer = merged(first, edits(data) or {})
+    if answer:
+        print(json.dumps(answer))
+
+
+def edits(data):
+    """Note the changed files, scan them, raise the topics they touch. Returns the hook answer."""
     session_id = data.get("session_id") or "unknown"
     state = common.load_state(session_id)
     project = state.get("project") or common.project_root(data.get("cwd") or os.getcwd())
@@ -85,7 +131,7 @@ def main():
         if inside(project, path) and path not in state["code_edited"]:
             state["code_edited"].append(path)
     if not fresh_paths:
-        return
+        return {}
 
     told = state.setdefault("secrets_told", [])
     fresh = []
@@ -112,8 +158,7 @@ def main():
             "secret store, leave only a placeholder in an example file, and tell the user to rotate the key if "
             "it was real. If it is a placeholder or test value, say so and carry on."
             % "; ".join(fresh[:5]))})
-    if answer:
-        print(json.dumps(answer))
+    return answer
 
 
 if __name__ == "__main__":

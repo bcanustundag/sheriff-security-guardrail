@@ -47,7 +47,7 @@ def save(project, data):
 
 
 def log(project, kind, what):
-    """kind: read-blocked, read-allowed-once or prompt-blocked. what: a file name or a kind of value."""
+    """kind: read-blocked, read-allowed-once, prompt-blocked or output-redacted. what: a file name or a kind of value."""
     try:
         data = load(project)
         data["events"] = (data["events"] + [{"time": common.now_iso(), "kind": kind, "what": what}])[-KEEP:]

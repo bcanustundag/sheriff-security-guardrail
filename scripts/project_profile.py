@@ -71,6 +71,57 @@ LOGIN_GATES = [
     (re.compile(r"\.py$"),
      re.compile(r"LoginRequiredMiddleware|FastAPI\([^)]*dependencies\s*=\s*\[\s*Depends\(")),
 ]
+# Paths a sign-in check may leave out without opening anything: the sign-in pages themselves and static files.
+HARMLESS_ROUTE = re.compile(r"(?i)^/?(?:api/)?(?:login|log-in|signin|sign-in|logout|sign-out|signout|auth|sso|"
+                            r"callback|_next|static|assets|public|images?|img|fonts?|css|js|favicon|robots|sitemap|"
+                            r"manifest|health|healthz)(?:[/.\-]|$)")
+IN_CODE = re.compile(r"\b(?:isPublic\w*|publicPaths?|publicRoutes?|PUBLIC_(?:PATHS|ROUTES)\w*|createRouteMatcher|"
+                     r"login_not_required|allowlist|whitelist)\b")
+EXPRESS_GATE = re.compile(r"\b(?:app|router)\.use\(\s*(?:requireAuth|requireLogin|ensureAuthenticated|isAuthenticated|"
+                          r"authenticate|authMiddleware|passport\.authenticate\()")
+EXPRESS_ROUTE = re.compile(r"\b(?:app|router)\.(?:get|post|put|patch|delete|all|use)\(\s*['\"`]([^'\"`]+)['\"`]")
+
+
+def split_top(text):
+    """Split a regular expression on the | that are not inside brackets."""
+    parts, depth, start = [], 0, 0
+    for i, ch in enumerate(text):
+        if ch in "([":
+            depth += 1
+        elif ch in ")]":
+            depth -= 1
+        elif ch == "|" and depth == 0:
+            parts.append(text[start:i])
+            start = i + 1
+    return parts + [text[start:]]
+
+
+def left_out(text):
+    """What a sign-in check for the whole app leaves open, as far as the file says.
+
+    Returns (routes, in_code): the paths it names as exceptions, minus sign-in pages and static files,
+    and whether the exceptions are decided by code this scan does not follow.
+    """
+    routes = []
+    # Next.js: matcher: ['/((?!login|api/cron/|_next/static).*)'] runs the check on everything but those.
+    for inner in re.findall(r"\(\?!((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)", text):
+        for part in split_top(inner):
+            if re.search(r"\\+\.\(|^\.\*", part):
+                continue  # "anything ending in .png": static files by extension
+            name = re.sub(r"\(\?:[^()]*\)|\\+|[$^*+?]", "", part).strip("/. ")
+            if name and re.fullmatch(r"[\w\-./\[\]]+", name):
+                routes.append(name)
+    # Express: a route registered above app.use(requireAuth) is answered before the check runs.
+    gate = EXPRESS_GATE.search(text)
+    if gate:
+        routes += [m.group(1).strip("/") for m in EXPRESS_ROUTE.finditer(text[:gate.start()])]
+    seen = []
+    for route in routes:
+        if route and not HARMLESS_ROUTE.match(route) and route not in seen:
+            seen.append(route)
+    return seen, bool(IN_CODE.search(text))
+
+
 # Both are matched against text whose identifiers were split into words (see words()), so
 # patient_id, patientId and "patient" all count.
 PERSONAL = re.compile(
@@ -199,7 +250,7 @@ def scan_facts(project):
             if "login-gate" not in evidence:
                 unix = rel.replace(os.sep, "/")
                 if any(where.search(unix) and what.search(text) for where, what in LOGIN_GATES):
-                    evidence["login-gate"] = rel
+                    evidence["login-gate"] = (rel,) + left_out(text)
             if ext == ".html" and "web" not in features:
                 features.add("web")
                 evidence["web"] = "source: " + rel
@@ -244,13 +295,20 @@ def scan_facts(project):
         evidence["exposure"] = "no web framework found"
     elif gate:
         exposure = "behind-login"
-        evidence["exposure"] = "a sign-in check for the whole app in %s; routes it leaves out are still public" % gate
+        rel, open_routes, in_code = gate
+        evidence["exposure"] = "a sign-in check for the whole app in %s; %s" % (rel, (
+            "it leaves out: " + ", ".join(open_routes[:6]) if open_routes
+            else "its exceptions are decided in code the scan did not follow" if in_code
+            else "it names no exception besides sign-in pages and static files"))
     else:
         exposure = "public"
         evidence["exposure"] = "web framework or pages found, no app-wide sign-in check"
 
     facts = {"domain": domain, "data": data, "features": sorted(features), "stage": stage,
              "exposure": exposure, "source_files": code_files, "has_tests": has_tests}
+    if exposure == "behind-login":
+        facts["open_routes"] = open_routes[:20]
+        facts["exceptions_in_code"] = in_code and not open_routes
     return facts, evidence
 
 
@@ -360,7 +418,14 @@ def compute_levels(facts, overrides, topic_ids):
     elif exposure == "behind-login" and "payments" not in feats:
         # Strangers reach only the sign-in page. Signed-in users still send input, and who may see
         # what matters more, not less, so nothing else is lowered.
-        lower("abuse", "only signed-in users reach the app")
+        open_routes = facts.get("open_routes") or []
+        if open_routes:
+            out["abuse"]["reason"] += "; not lowered: %s answer%s without a sign-in" % (
+                ", ".join(open_routes[:3]), "s" if len(open_routes) == 1 else "")
+        elif facts.get("exceptions_in_code"):
+            out["abuse"]["reason"] += "; not lowered: the sign-in check has exceptions the scan could not read"
+        else:
+            lower("abuse", "only signed-in users reach the app")
 
     # The floor: an automatic profile may not loosen these when personal data is exposed.
     if personal and exposure != "internal":

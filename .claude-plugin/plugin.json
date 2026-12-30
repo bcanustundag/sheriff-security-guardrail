@@ -1,6 +1,6 @@
 {
   "name": "sheriff-security-guardrail",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Raises the weight of security and privacy while you build: profiles the project, injects the practices and questions that match each request, records the decisions in a ledger shown in a live panel, and turns the ledger into an evidence pack.",
   "author": { "name": "Baris Can Ustundag", "url": "https://github.com/bcanustundag" },
   "homepage": "https://github.com/bcanustundag/sheriff-security-guardrail",

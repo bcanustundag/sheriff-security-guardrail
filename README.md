@@ -30,7 +30,7 @@ flaws. The limits are spelled out in "Not built yet" at the end.
 
 | Step | What happens | File |
 |---|---|---|
-| Guard | A prompt that carries a secret or an identity number is stopped before the model sees it, and reads of secret files are refused. See "Keeping secrets out of the conversation". | `scripts/sensitive.py`, `scripts/prompt_hook.py`, `scripts/read_guard.py` |
+| Guard | A prompt that carries a secret or an identity number is stopped before the model sees it, reads of secret files and dumps of the environment are refused, and a secret a command prints is cut from its output. See "Keeping secrets out of the conversation". | `scripts/sensitive.py`, `scripts/prompt_hook.py`, `scripts/read_guard.py`, `scripts/output_guard.py` |
 | Baseline | For an existing project, `/sheriff-security-guardrail:baseline` records once what the code already does, and where the gaps are, so later requests only ask about what is new. | `commands/baseline.md` |
 | Ask | When your prompt touches a security topic, Sheriff adds the matching practices and questions to Claude's context. Each topic is added once per session, three at most per prompt. | `scripts/prompt_hook.py`, `topics.json` |
 | Notice | When changed code touches a topic your request did not mention (a new endpoint, a personal field in the schema, a new package), Sheriff raises the topic right after the edit and names the file that caused it. | `scripts/code_triggers.py`, `scripts/post_edit_hook.py` |
@@ -60,6 +60,10 @@ confirm anything. Fixed rules in `scripts/project_profile.py` turn what it found
   library, `app.use(requireAuth)` in Express, or Django's `LoginRequiredMiddleware`. It lowers the abuse
   topic one step, because strangers reach only the sign-in page, and it leaves every other topic alone.
   With payments in the app, abuse stays where it was.
+- The scan also reads what that sign-in check leaves out: the exceptions in a Next.js `matcher`, and
+  Express routes registered above the check. Sign-in pages and static files don't count. If anything
+  else answers without a sign-in (a webhook, a cron endpoint, a share link), the profile names it and
+  abuse is not lowered. The same holds when the exceptions are decided in code the scan can't follow.
 - A feature the scan never found counts as standard when a prompt introduces it.
 - There is a floor: when the app holds personal data and is not internal, personal data, access control
   and secrets never drop below standard.
@@ -76,12 +80,15 @@ python3 scripts/project_profile.py show --project /path/to/project
 | A password written in a sentence, an API key or token, a private key, a database URL with a password, a payment card number, a Turkish national ID number, an IBAN | The prompt is stopped. The message names the kind of value, never the value. Sending it again with the words `guardrail: allow` lets it through, for fake and test values. |
 | An email address or a phone number | The prompt is sent. You are told, and Claude is told to keep the value out of code, logs, commits and the ledger. |
 | Reading `.env`, a private key, a credentials file, also through `cat`, `head`, `grep` and the like | Refused. Claude is pointed to the example file, or to `read_guard.py names FILE`, which lists the variable names without their values. |
+| A command that dumps the environment or a stored token: `printenv`, a bare `env`, `export -p`, `echo $API_KEY`, `gh auth token`, `docker compose config` | Refused before it runs. Claude is pointed to `read_guard.py envnames`, which lists the variable names without their values. `env NAME=value command` and `set -e` run as usual. |
+| Any other command whose output holds a key, a token, a password or a connection string with a password | The command runs, and each such line is replaced by a note naming the kind of value before Claude reads the output. The other lines are untouched. |
 
 After a refused read the band offers **Allow once** and **Always allow**. "Always" is stored as
 `"allow_secret_files": true` in `security/profile.json`.
 
 This is pattern matching, so it has blind spots. A username or a person's name has no shape to match. A
-secret printed by a script or by `printenv` is not caught. A stopped prompt still sits in your local
+secret with no recognisable shape gets through in a command's output, and so does one that a command
+prints across several lines. A stopped prompt still sits in your local
 prompt history.
 
 ## The band and the panel
@@ -204,8 +211,11 @@ claude plugin test .                    # the band and the panel
 - Topic detection is pattern matching on the prompt and on added lines. The code rules know common
   JavaScript, TypeScript, Python, Go and SQL forms. A rule removed or loosened inside an existing function
   goes unnoticed.
-- "Behind a login" is found by pattern. The scan does not read which routes the sign-in check leaves
-  out, so a public form in an otherwise closed app is still yours to mention.
+- "Behind a login" is found by pattern. The scan reads exceptions in a Next.js `matcher` and Express
+  route order. For Django, FastAPI and exceptions written as code it reads nothing, and it cannot tell
+  whether a route it names protects itself some other way.
+- Output is cleaned only for shell commands. What Claude reads through another tool, such as an MCP
+  server or a web page, is not checked.
 - The per-regulation questions are my wording of each clause. They are not quoted from the regulations
   and have not been reviewed by a lawyer.
 - It only works in Claude Code. The scripts are plain Python and would run under another coding agent

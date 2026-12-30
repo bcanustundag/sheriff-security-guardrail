@@ -185,6 +185,62 @@ class SecretFiles(Project):
         self.assertEqual([".env.production", "src/security/keys.js"], found)
 
 
+class EnvironmentDumps(Project):
+    def guard(self, command):
+        out = self.hook("read_guard.py", tool_name="Bash", tool_input={"command": command})
+        return json.loads(out)["hookSpecificOutput"]["permissionDecision"] if out.strip() else "run"
+
+    def test_commands_that_print_the_environment_are_refused(self):
+        for command in ("printenv", "printenv DATABASE_URL", "env", "cd app && env | grep KEY", "export -p", "set",
+                        "echo $API_KEY", 'echo "${STRIPE_SECRET_KEY}"', "echo $DATABASE_URL", "gh auth token",
+                        "x=$(printenv TOKEN)", "docker compose config"):
+            self.assertEqual("deny", self.guard(command), command)
+
+    def test_ordinary_commands_run(self):
+        for command in ("env NODE_ENV=test npm test", "set -euo pipefail; npm run build", "echo $HOME", "echo $KEYBOARD",
+                        "export FOO=1", "heroku config:set A=1", "docker compose up -d", "git commit -m 'set env'",
+                        '[ -n "$API_KEY" ] && echo set', "env -i bash -c 'npm test'"):
+            self.assertEqual("run", self.guard(command), command)
+
+    def test_the_names_can_still_be_listed(self):
+        out = subprocess.run([sys.executable, os.path.join(SCRIPTS, "read_guard.py"), "envnames"],
+                             capture_output=True, text=True, env=dict(self.env, SHERIFF_PROBE="hidden-value-1"))
+        self.assertIn("SHERIFF_PROBE", out.stdout)
+        self.assertNotIn("hidden-value-1", out.stdout)
+
+    def test_a_project_that_allows_secret_files_is_left_alone(self):
+        self.write("security/profile.json", '{"allow_secret_files": true}')
+        self.assertEqual("run", self.guard("printenv"))
+
+
+class PrintedSecrets(Project):
+    def run_command(self, stdout, stderr=""):
+        out = self.hook("post_edit_hook.py", tool_name="Bash", tool_input={"command": "node debug.js"},
+                        tool_response={"stdout": stdout, "stderr": stderr, "interrupted": False, "isImage": False})
+        return json.loads(out)["hookSpecificOutput"] if out.strip() else None
+
+    def test_a_printed_key_is_removed_and_the_rest_is_kept(self):
+        answer = self.run_command("loading config\nSTRIPE_KEY=%s\nlistening on 3000\n" % Secrets.VALUE)
+        shown = answer["updatedToolOutput"]
+        self.assertNotIn(Secrets.VALUE, json.dumps(answer))
+        self.assertIn("loading config", shown["stdout"])
+        self.assertIn("listening on 3000", shown["stdout"])
+        self.assertIn("line removed", shown["stdout"])
+        self.assertEqual(False, shown["interrupted"])
+        self.assertIn("do not run it again", answer["additionalContext"])
+
+    def test_a_connection_error_that_echoes_its_url_is_cleaned(self):
+        answer = self.run_command("", "Error: connect failed postgres://ops:%s@db.internal:5432/ops" % Secrets.VALUE)
+        self.assertNotIn(Secrets.VALUE, json.dumps(answer))
+
+    def test_ordinary_output_is_left_alone(self):
+        self.assertIsNone(self.run_command("PASS src/a.test.js\n  password: \"Enter your password\"\n42 tests"))
+
+    def test_a_project_that_allows_secret_files_sees_the_output(self):
+        self.write("security/profile.json", '{"allow_secret_files": true}')
+        self.assertIsNone(self.run_command("API_KEY=%s" % Secrets.VALUE))
+
+
 class ShellEdits(Project):
     def test_a_file_written_by_a_command_counts_and_is_scanned(self):
         self.prompt("Add an api endpoint")
@@ -425,6 +481,29 @@ class Exposure(Project):
     def test_behind_login_keeps_abuse_strict_when_money_moves(self):
         feats = ["web", "auth", "database", "payments"]
         self.assertEqual("strict", self.levels(exposure="behind-login", features=feats)["abuse"])
+
+    def test_routes_the_check_leaves_out_are_named(self):
+        self.write("public/index.html", "<form></form>")
+        self.write("src/middleware.ts", "import { withAuth } from 'next-auth/middleware'\nexport const config = "
+                   "{ matcher: ['/((?!login(?:/|$)|api/auth|api/cron/|_next/static|favicon\\.ico|"
+                   ".*\\.(?:svg|png)$).*)'] }\n")
+        facts, evidence = self.facts()
+        self.assertEqual(["api/cron"], facts["open_routes"])
+        self.assertIn("it leaves out: api/cron", evidence["exposure"])
+
+    def test_sign_in_pages_and_static_files_are_not_open_routes(self):
+        self.assertEqual(([], False), project_profile.left_out(
+            "matcher: ['/((?!api/auth|_next/static|_next/image|favicon.ico|login).*)']"))
+
+    def test_a_route_above_the_express_check_is_open(self):
+        text = "app.get('/health', h)\napp.post('/webhooks/pay', w)\napp.use(requireAuth)\napp.get('/orders', o)\n"
+        self.assertEqual((["webhooks/pay"], False), project_profile.left_out(text))
+
+    def test_abuse_is_not_lowered_when_something_answers_without_a_sign_in(self):
+        named = self.levels(exposure="behind-login", open_routes=["api/cron"])
+        unread = self.levels(exposure="behind-login", open_routes=[], exceptions_in_code=True)
+        self.assertEqual(("standard", "standard"), (named["abuse"], unread["abuse"]))
+        self.assertEqual("light", self.levels(exposure="behind-login", open_routes=[])["abuse"])
 
     def test_the_user_can_state_it(self):
         self.write("public/index.html", "<form></form>")
