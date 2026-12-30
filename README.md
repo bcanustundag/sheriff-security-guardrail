@@ -113,6 +113,10 @@ time. Each card has two answers:
 
 ## The evidence pack
 
+![The evidence pack for a demo shop: counts of verified, stated and open decisions, the system profile, coverage per topic and the open questions](docs/evidence-pack.png)
+
+The picture shows the pack for an invented shop, built by the plugin from a demo ledger.
+
 The pack is written to `security/evidence-pack/` in your project:
 
 - `README.md`: summary counts, the system profile and level per topic, open questions, topics with no decision
