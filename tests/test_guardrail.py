@@ -561,6 +561,11 @@ class DataHeld(Project):
 
 
 class Exposure(Project):
+    def test_a_sign_in_check_on_one_group_of_routes_is_not_app_wide(self):
+        self.write("package.json", '{"dependencies": {"express": "4"}}')
+        self.write("src/Account.cs", 'var manage = group.MapGroup("/Manage").RequireAuthorization();\n')
+        self.assertEqual("public", project_profile.scan_facts(self.project)[0]["exposure"])
+
     def facts(self):
         return project_profile.scan_facts(self.project)
 
@@ -580,6 +585,8 @@ class Exposure(Project):
         self.write("public/index.html", "<form></form>")
         for rel, text in (("src/middleware.ts", "export { default } from 'next-auth/middleware'\n"),
                           ("server.js", "app.use(requireAuth)\n"),
+                          ("Program.cs", "builder.Services.AddAuthorizationBuilder().SetFallbackPolicy(p);\n"
+                                         "options.FallbackPolicy = policy;\n"),
                           ("settings.py", "MIDDLEWARE = ['django.contrib.auth.middleware.LoginRequiredMiddleware']\n")):
             self.write(rel, text)
             facts, evidence = self.facts()

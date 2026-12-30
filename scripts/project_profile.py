@@ -69,6 +69,8 @@ LOGIN_GATES = [
     (re.compile(r"\.(js|ts|mjs)$"),
      re.compile(r"\b(?:app|router)\.use\(\s*(?:requireAuth|requireLogin|ensureAuthenticated|isAuthenticated|"
                 r"authenticate|authMiddleware|passport\.authenticate\()")),
+    (re.compile(r"\.cs$"),  # ASP.NET: every endpoint without its own rule needs a signed-in user
+     re.compile(r"FallbackPolicy\s*=|SetFallbackPolicy\(")),
     (re.compile(r"\.py$"),
      re.compile(r"LoginRequiredMiddleware|FastAPI\([^)]*dependencies\s*=\s*\[\s*Depends\(")),
 ]
