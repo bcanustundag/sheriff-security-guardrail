@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -239,6 +240,84 @@ class PrintedSecrets(Project):
     def test_a_project_that_allows_secret_files_sees_the_output(self):
         self.write("security/profile.json", '{"allow_secret_files": true}')
         self.assertIsNone(self.run_command("API_KEY=%s" % Secrets.VALUE))
+
+
+class DailyAudit(Project):
+    """The audit runs against a stand-in for npm, so no test touches the network."""
+
+    ANSWER = {"vulnerabilities": {
+        "left-pad": {"severity": "high", "via": [{"severity": "high", "title": "Bad padding",
+                                                  "url": "https://github.com/advisories/GHSA-aaaa-bbbb-cccc"}]},
+        "tiny": {"severity": "low", "via": [{"severity": "low", "title": "Minor", "url": "https://x/GHSA-low"}]}}}
+
+    def setUp(self):
+        super().setUp()
+        import dep_audit
+        self.audit = dep_audit
+        self.write("package-lock.json", "{}")
+        fake = self.write("bin/npm", "#!/bin/sh\ncat \"$(dirname \"$0\")/answer.json\"\n")
+        os.chmod(fake, 0o755)
+        self.answer(self.ANSWER)
+        self.env["PATH"] = os.path.dirname(fake) + os.pathsep + self.env["PATH"]
+        os.environ, self._environ = self.env, os.environ  # the module reads TMPDIR and PATH too
+        tempfile.tempdir = None
+        self.addCleanup(self.restore)
+
+    def restore(self):
+        os.environ = self._environ
+        tempfile.tempdir = None
+
+    def answer(self, data):
+        self.write("bin/answer.json", json.dumps(data))
+
+    def run_audit(self):
+        subprocess.run([sys.executable, os.path.join(SCRIPTS, "dep_audit.py"), "--project", self.project, "--save"],
+                       capture_output=True, text=True, env=self.env)
+
+    def wait(self):
+        for _ in range(100):
+            if self.audit.last(self.project).get("result"):
+                return
+            time.sleep(0.1)
+        self.fail("the background audit never finished")
+
+    def test_the_first_prompt_starts_it_and_a_later_prompt_reports_it_once(self):
+        first = self.prompt("rename a variable")
+        self.wait()
+        self.assertNotIn("dependency audit", first)
+        second = self.prompt("rename another variable")
+        self.assertIn("found 1 serious advisory", second)
+        self.assertIn("left-pad: high GHSA-aaaa-bbbb-cccc", second)
+        self.assertNotIn("tiny", second)
+        self.assertNotIn("dependency audit", self.prompt("and one more"))
+        self.assertNotIn("dependency audit", self.prompt("a new session", session="other"))
+
+    def test_it_waits_a_day_unless_the_lockfile_changes(self):
+        self.run_audit()
+        self.assertFalse(self.audit.due(self.project, now=time.time() + 3600))
+        self.assertTrue(self.audit.due(self.project, now=time.time() + 25 * 3600))
+        self.write("package-lock.json", '{"changed": true}')
+        self.assertTrue(self.audit.due(self.project, now=time.time() + 3600))
+
+    def test_a_new_advisory_is_reported_and_an_old_one_is_not_repeated(self):
+        self.run_audit()
+        self.assertEqual(["left-pad"], [a["package"] for a in self.audit.news(self.project)["advisories"]])
+        more = json.loads(json.dumps(self.ANSWER))
+        more["vulnerabilities"]["qs"] = {"severity": "critical", "via": [
+            {"severity": "critical", "title": "Prototype pollution", "url": "https://x/GHSA-qs"}]}
+        self.answer(more)
+        self.run_audit()
+        self.assertEqual(["qs"], [a["package"] for a in self.audit.news(self.project)["advisories"]])
+        self.assertEqual([], self.audit.news(self.project)["advisories"])
+
+    def test_it_can_be_switched_off_and_stays_off_after_a_rescan(self):
+        self.write("security/profile.json", '{"dependency_audit": false}')
+        self.assertFalse(self.audit.start_if_due(self.project))
+        self.assertIs(False, project_profile.refresh(self.project)["dependency_audit"])
+
+    def test_a_project_with_no_lockfile_starts_nothing(self):
+        os.remove(os.path.join(self.project, "package-lock.json"))
+        self.assertFalse(self.audit.start_if_due(self.project))
 
 
 class ShellEdits(Project):

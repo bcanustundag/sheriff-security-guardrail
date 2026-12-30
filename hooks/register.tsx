@@ -248,6 +248,8 @@ export const register: Register = on => {
             <Text color="warning">The next secret-file read is allowed once: ask again</Text>
           ) : last?.kind === 'prompt-blocked' ? (
             <Text color="warning">Prompt stopped: it contained {last.what}</Text>
+          ) : last?.kind === 'audit-found' ? (
+            <Text color="warning">Dependency audit: {last.what}</Text>
           ) : last?.kind === 'output-redacted' ? (
             <Text color="warning">Removed from a command's output: {last.what}</Text>
           ) : (

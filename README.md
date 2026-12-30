@@ -130,6 +130,13 @@ That step needs the network and sends dependency names and versions to the regis
 manager always does. A project without a lockfile, or without the tool installed, is reported as not
 checked. Yarn is not supported yet.
 
+The same audit also runs once a day without being asked. On the first prompt of a session Sheriff starts
+it in the background if the last one is more than a day old, or sooner if a lockfile changed. Each high
+or critical advisory is then reported to Claude once, at the next prompt, and the band shows a line.
+Claude is told to mention it and to upgrade nothing unless you ask. Like the audit in the pack, this
+sends dependency names and versions to the registry. To turn it off, add `"dependency_audit": false` to
+`security/profile.json`. The last result is kept in the temporary folder and is not part of the pack.
+
 The regulation map is an index of evidence. It does not say you comply. The clause lists are in
 `regulations.json`. I checked the CRA and NIS2 lists against the adopted texts. I did not re-read the GDPR
 and KVKK article numbers against the official texts, and the link from each clause to a topic is a
@@ -207,7 +214,8 @@ claude plugin test .                    # the band and the panel
 - Shell edits are found by comparing with git. In a folder without git they are missed, and files you
   change yourself during a session count as changed too.
 - Sheriff does not analyse the application's own code for flaws and does not test the running app. The
-  dependency audit runs only when the pack is built; nothing schedules it.
+  dependency audit runs only when you open a session or build the pack, so a project nobody touches is
+  not checked.
 - Topic detection is pattern matching on the prompt and on added lines. The code rules know common
   JavaScript, TypeScript, Python, Go and SQL forms. A rule removed or loosened inside an existing function
   goes unnoticed.

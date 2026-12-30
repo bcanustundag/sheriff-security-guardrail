@@ -456,6 +456,9 @@ def build_profile(project, previous=None):
     # The user's choice about secret files, set from the band or by hand, outlives a rescan.
     if (previous or {}).get("allow_secret_files"):
         profile["allow_secret_files"] = True
+    # So does switching the daily dependency audit off.
+    if (previous or {}).get("dependency_audit") is False:
+        profile["dependency_audit"] = False
     topic_ids = [t["id"] for t in common.load_topics()["topics"]]
     profile["levels"] = compute_levels(effective_facts(profile), profile["overrides"], topic_ids)
     return profile

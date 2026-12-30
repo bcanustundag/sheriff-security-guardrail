@@ -21,6 +21,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common  # noqa: E402
+import dep_audit  # noqa: E402
 import guard_events  # noqa: E402
 import project_profile  # noqa: E402
 import sensitive  # noqa: E402
@@ -99,6 +100,32 @@ def main():
     except Exception:
         profile = None
     levels = (profile or {}).get("levels") or {}
+
+    # The daily dependency audit: started in the background on a session's first prompt, and whatever
+    # the last one found is passed on once, on this prompt or a later one.
+    try:
+        if (levels.get("dependencies") or {}).get("level") != "off":
+            if not state.get("audit_started"):
+                state["audit_started"] = True
+                dep_audit.start_if_due(project)
+            told = dep_audit.news(project)
+            if told["advisories"]:
+                advisories = told["advisories"]
+                guard_events.log(project, "audit-found", "%d serious advisor%s in the dependencies" % (
+                    len(advisories), "y" if len(advisories) == 1 else "ies"))
+                lines += ["[sheriff-security-guardrail] The daily dependency audit (%s, %s) found %d serious "
+                          "advisor%s not reported before:" % (told["tool"], told["checked"][:10], len(advisories),
+                                                              "y" if len(advisories) == 1 else "ies")]
+                lines += ["  - %s: %s %s%s" % (a["package"], a["severity"], a["id"],
+                                               ", fixed in %s" % a["fixed_in"] if a.get("fixed_in") else "")
+                          for a in advisories[:8]]
+                if len(advisories) > 8:
+                    lines.append("  and %d more: python3 \"%s\" --project \"%s\"" % (
+                        len(advisories) - 8, os.path.join(scripts, "dep_audit.py"), project))
+                lines += ["  Tell the user about these in one or two sentences at the end of your reply. Do not upgrade "
+                          "anything unless they ask; an upgrade is a change like any other.", ""]
+    except Exception:
+        pass  # the audit must never get in the way of the prompt
 
     config = common.load_topics()
     fresh = topic_context.choose(
