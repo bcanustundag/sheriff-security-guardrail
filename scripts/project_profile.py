@@ -143,6 +143,18 @@ DEPLOY_FILES = ["Dockerfile", "docker-compose.yml", "docker-compose.yaml", "verc
                 "fly.toml", "Procfile", "render.yaml", "app.yaml", "serverless.yml"]
 
 
+def model_only(text):
+    """A schema file without its quoted text and comments: what is left is the data model.
+
+    A migration that inserts a contract or a help page carries prose, and a word in that prose
+    ("the researcher's students") says nothing about what the tables hold.
+    """
+    text = re.sub(r"\$(\w*)\$.*?\$\1\$", " ", text, flags=re.S)  # $$ ... $$ and $tag$ ... $tag$
+    text = re.sub(r"'(?:[^']|'')*'", " ", text)
+    text = re.sub(r"/\*.*?\*/", " ", text, flags=re.S)
+    return re.sub(r"(?m)(--|//).*$", " ", text)
+
+
 def words(text):
     """Split identifiers: patientId and patient_id become "patient Id" and "patient id"."""
     return re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", re.sub(r"[_\-]+", " ", text))
@@ -238,8 +250,9 @@ def scan_facts(project):
             plain = words(text)
             if PERSONAL.search(plain):
                 personal_files.append(rel)
+            about = words(model_only(text)) if ext in SCHEMA_EXT else plain
             for domain, pattern in DOMAINS:
-                terms = {re.sub(r"\W", "", t.lower()).rstrip("s") for t in pattern.findall(plain)}
+                terms = {re.sub(r"\W", "", t.lower()).rstrip("s") for t in pattern.findall(about)}
                 if terms:
                     domain_files[domain].append(rel)
                     domain_terms[domain] |= terms

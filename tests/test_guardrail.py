@@ -107,6 +107,15 @@ class Domain(Project):
             self.write("db/schema.sql", text)
             self.assertEqual("health", self.domain())
 
+    def test_prose_stored_by_a_migration_is_not_the_data_model(self):
+        self.write("db/legal.sql", "insert into legal_documents (title, body) values ('Terms', "
+                   "'Access is for researchers and their students. Student responsibility: ...');\n"
+                   "-- students may not share access\n"
+                   "insert into docs (body) values ($doc$ Ekip ve Öğrenci Sorumluluğu $doc$);\n")
+        self.assertEqual("general", self.domain())
+        self.write("db/schema.sql", "create table enrolments (student_id int);")
+        self.assertEqual("education", self.domain())
+
     def test_two_terms_across_three_files(self):
         for i, word in enumerate(["patientId", "clinic", "patient"]):
             self.write("src/f%d.js" % i, word)
