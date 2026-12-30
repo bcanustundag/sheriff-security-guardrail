@@ -7,7 +7,8 @@ Writes Markdown files to <project>/security/evidence-pack/:
   README.md             overview, counts, open items
   data-map.md           personal data: what, why, where, shared with, retention
   decision-register.md  every recorded decision, by topic
-  questionnaire.md      draft answers to common customer security questions
+  questionnaire.md      draft answers to common customer security questions, then the same answers
+                        under the questions GDPR, KVKK, the CRA and NIS2 each ask
   components.md         declared third-party components
   checks.md             results of the automated secrets scan and the dependency audit
   regulation-map.md     which decisions support which clause of GDPR, KVKK, the CRA and NIS2
@@ -183,6 +184,16 @@ def main():
           "Each answer is assembled from recorded decisions. Review the wording before sending it to a customer.",
           "", "Lines under **Not decided yet** are our own open questions. They are not part of the answer: "
           "settle them or remove them before this goes to a customer.", ""]
+    def answer_lines(decided, undecided):
+        lines = []
+        for e in decided:
+            tag = " _(reported as verified)_" if unproven(e) else " _(verified)_" if e["status"] == "verified" else " _(stated, not checked)_"
+            lines.append("- %s: %s%s [%s]" % (cell(e["subject"]), e["decision"].strip(), tag, e["id"]))
+        if undecided:
+            lines += ["", "**Not decided yet** (internal, not part of the answer):", ""]
+            lines += ["- %s: %s [%s]" % (cell(e["subject"]), e["decision"].strip(), e["id"]) for e in undecided]
+        return lines
+
     answered = 0
     with_gaps = 0
     for i, item in enumerate(config["questionnaire"], 1):
@@ -206,12 +217,7 @@ def main():
                 with_gaps += 1 if undecided else 0
             else:
                 qs.append("**Gap:** nothing is decided for this yet.")
-            for e in decided:
-                tag = " _(reported as verified)_" if unproven(e) else " _(verified)_" if e["status"] == "verified" else " _(stated, not checked)_"
-                qs.append("- %s: %s%s [%s]" % (cell(e["subject"]), e["decision"].strip(), tag, e["id"]))
-            if undecided:
-                qs += ["", "**Not decided yet** (internal, not part of the answer):", ""]
-                qs += ["- %s: %s [%s]" % (cell(e["subject"]), e["decision"].strip(), e["id"]) for e in undecided]
+            qs += answer_lines(decided, undecided)
         elif any(e["topic"] in wanted for e in entries):
             answered += 1
             na = [e for e in entries if e["topic"] in wanted]
@@ -220,6 +226,29 @@ def main():
             qs.append("**Gap:** no recorded decision covers this question.")
         qs.append("")
     total_q = len(config["questionnaire"])
+
+    # The same decisions under the questions each regulation asks, in that regulation's own terms.
+    qs += ["# The same answers, worded per regulation", "",
+           "Each question below is one clause of the regulation, asked the way a customer or auditor would ask "
+           "it. The answers come from the same decisions as above. Whether a regulation applies to you at all "
+           "is a legal question this tool does not answer.", ""]
+    for reg in regulation_map.rows(entries):
+        qs += ["## %s" % reg["name"], "", "Applies %s." % reg["applies"], ""]
+        for c in reg["clauses"]:
+            qs += ["### %s: %s" % (c["ref"], c["q"]), ""]
+            decided = [e for e in c["entries"] if e["status"] != "open"]
+            undecided = [e for e in c["entries"] if e["status"] == "open"]
+            if c["state"] == "outside":
+                qs.append("**Answer by hand:** this tool has no topic for this clause.")
+            elif c["entries"]:
+                if not decided:
+                    qs.append("**Gap:** nothing is decided for this yet.")
+                qs += answer_lines(decided, undecided)
+            else:
+                na = [e for e in entries if e["topic"] in c["topics"]]
+                qs.append("Not applicable: %s [%s]" % (na[0]["decision"].strip(), na[0]["id"]) if na
+                          else "**Gap:** no recorded decision covers this question.")
+            qs.append("")
     write(out, "questionnaire.md", qs)
 
     # --- components ---

@@ -33,7 +33,7 @@ MAX_BYTES = 100000
 CHAT_FACTS = {
     "domain": ["health", "finance", "education", "ecommerce", "general"],
     "stage": ["prototype", "production"],
-    "exposure": ["public", "internal"],
+    "exposure": ["public", "behind-login", "internal"],
 }
 
 FEATURE_DEPS = {
@@ -60,6 +60,17 @@ SOURCE_HINTS = {
     "database": re.compile(r"\b(create table|insert into|select .{1,60} from)\b", re.I),
     "upload": re.compile(r"\b(multipart/form-data|upload_file|file_upload|uploadfile)\b", re.I),
 }
+# A sign-in check that covers the whole app, as opposed to one on a single route: the web app then
+# counts as "behind-login" instead of "public". Each pattern is (which files, what the file must hold).
+LOGIN_GATES = [
+    (re.compile(r"(^|/)middleware\.(ts|js|mjs)$"),
+     re.compile(r"next-auth|getToken\(|withAuth\b|getServerSession|clerkMiddleware|authMiddleware|\bauth\(")),
+    (re.compile(r"\.(js|ts|mjs)$"),
+     re.compile(r"\b(?:app|router)\.use\(\s*(?:requireAuth|requireLogin|ensureAuthenticated|isAuthenticated|"
+                r"authenticate|authMiddleware|passport\.authenticate\()")),
+    (re.compile(r"\.py$"),
+     re.compile(r"LoginRequiredMiddleware|FastAPI\([^)]*dependencies\s*=\s*\[\s*Depends\(")),
+]
 # Both are matched against text whose identifiers were split into words (see words()), so
 # patient_id, patientId and "patient" all count.
 PERSONAL = re.compile(
@@ -185,6 +196,10 @@ def scan_facts(project):
                 if feature not in features and pattern.search(text):
                     features.add(feature)
                     evidence[feature] = "source: " + rel
+            if "login-gate" not in evidence:
+                unix = rel.replace(os.sep, "/")
+                if any(where.search(unix) and what.search(text) for where, what in LOGIN_GATES):
+                    evidence["login-gate"] = rel
             if ext == ".html" and "web" not in features:
                 features.add("web")
                 evidence["web"] = "source: " + rel
@@ -223,8 +238,16 @@ def scan_facts(project):
         evidence["stage"] = "%d source files, %s, no deployment files" % (
             code_files, "tests present" if has_tests else "no tests")
 
-    exposure = "public" if "web" in features else "unknown"
-    evidence["exposure"] = "web framework or pages found" if exposure == "public" else "no web framework found"
+    gate = evidence.pop("login-gate", None)
+    if "web" not in features:
+        exposure = "unknown"
+        evidence["exposure"] = "no web framework found"
+    elif gate:
+        exposure = "behind-login"
+        evidence["exposure"] = "a sign-in check for the whole app in %s; routes it leaves out are still public" % gate
+    else:
+        exposure = "public"
+        evidence["exposure"] = "web framework or pages found, no app-wide sign-in check"
 
     facts = {"domain": domain, "data": data, "features": sorted(features), "stage": stage,
              "exposure": exposure, "source_files": code_files, "has_tests": has_tests}
@@ -312,10 +335,12 @@ def compute_levels(facts, overrides, topic_ids):
     else:
         put("dependencies", "light", "not deployed yet; the component list covers it")
 
+    reach = "web endpoints behind a sign-in" if exposure == "behind-login" else "public web endpoints"
     if "web" in feats and ("payments" in feats or "auth" in feats):
-        put("abuse", "strict" if "payments" in feats else "standard", "public endpoints with login or payments")
+        put("abuse", "strict" if "payments" in feats else "standard",
+            "%s with %s" % (reach, "payments" if "payments" in feats else "login"))
     elif "web" in feats:
-        put("abuse", "standard", "public web endpoints")
+        put("abuse", "standard", reach)
     else:
         put("abuse", "light", "no web endpoints found")
 
@@ -332,6 +357,10 @@ def compute_levels(facts, overrides, topic_ids):
     if exposure == "internal":
         for topic in ("abuse", "input-handling"):
             lower(topic, "internal use only")
+    elif exposure == "behind-login" and "payments" not in feats:
+        # Strangers reach only the sign-in page. Signed-in users still send input, and who may see
+        # what matters more, not less, so nothing else is lowered.
+        lower("abuse", "only signed-in users reach the app")
 
     # The floor: an automatic profile may not loosen these when personal data is exposed.
     if personal and exposure != "internal":

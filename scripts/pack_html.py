@@ -212,5 +212,25 @@ def render(ctx, customer=False):
                 % esc("; ".join("%s (%s)" % (e["subject"], e["id"]) for e in undecided)))
         add('</div>')
 
+    add('<h2>The same answers, worded per regulation</h2><p class="soft small">Each question is one clause, asked the '
+        'way a customer or auditor would ask it. Whether a regulation applies at all is a legal question.</p>')
+    for reg in regulation_map.rows(ctx["entries"], include_open=not customer):
+        add('<h3>%s</h3>' % esc(reg["name"]))
+        for c in reg["clauses"]:
+            decided = [e for e in c["entries"] if e["status"] != "open"]
+            undecided = [e for e in c["entries"] if e["status"] == "open"]
+            add('<div class="card"><b>%s: %s</b>' % (esc(c["ref"]), esc(c["q"])))
+            if c["state"] == "outside":
+                add('<p class="soft">To be answered by hand: this tool has no topic for this clause.</p>')
+            elif decided:
+                for e in decided:
+                    add('<p>%s %s <span class="soft small">%s</span></p>' % (esc(e["decision"]), tag(status_of(e)), esc(e["id"])))
+            else:
+                add('<p class="soft">No answer recorded yet.</p>')
+            if undecided:
+                add('<p class="note">Not decided yet, not part of the answer: %s</p>'
+                    % esc("; ".join("%s (%s)" % (e["subject"], e["id"]) for e in undecided)))
+            add('</div>')
+
     add('</main></body></html>')
     return "\n".join(h)

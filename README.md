@@ -55,6 +55,11 @@ confirm anything. Fixed rules in `scripts/project_profile.py` turn what it found
 
 - If you state a fact in the conversation (`domain`, `stage`, `exposure`), Claude can record it with your
   words as the reason. Those facts survive rescans.
+- Exposure is `public`, `behind-login` or `internal`. A web app counts as behind a login when the scan
+  finds a sign-in check that covers the whole app, such as a Next.js `middleware.ts` that uses the auth
+  library, `app.use(requireAuth)` in Express, or Django's `LoginRequiredMiddleware`. It lowers the abuse
+  topic one step, because strangers reach only the sign-in page, and it leaves every other topic alone.
+  With payments in the app, abuse stays where it was.
 - A feature the scan never found counts as standard when a prompt introduces it.
 - There is a floor: when the app holds personal data and is not internal, personal data, access control
   and secrets never drop below standard.
@@ -101,8 +106,10 @@ The pack is written to `security/evidence-pack/` in your project:
 - `README.md`: summary counts, the system profile and level per topic, open questions, topics with no decision
 - `data-map.md`: personal data (what, why, where, shared with, retention)
 - `decision-register.md`: every decision with date, commit, status and check
-- `questionnaire.md`: draft answers to 12 common customer security questions. Decided answers and the
-  project's own open questions are listed apart, so an open question is never sent as an answer
+- `questionnaire.md`: draft answers to 12 common customer security questions, then the same answers under
+  the questions GDPR, KVKK, the CRA and NIS2 each ask, one per clause. Decided answers and the project's
+  own open questions are listed apart, so an open question is never sent as an answer. A clause the tool
+  has no topic for is marked "answer by hand"
 - `components.md`: declared dependencies (not a full SBOM)
 - `checks.md`: the secrets scan, the dependency audit, and what the tool does not check
 - `regulation-map.md`: which decisions support which clause of GDPR, KVKK, the Cyber Resilience Act
@@ -197,8 +204,10 @@ claude plugin test .                    # the band and the panel
 - Topic detection is pattern matching on the prompt and on added lines. The code rules know common
   JavaScript, TypeScript, Python, Go and SQL forms. A rule removed or loosened inside an existing function
   goes unnoticed.
-- The profile calls any web app "public". It has no level for an app that sits entirely behind a login.
-- The questionnaire is generic and is not yet worded per regulation.
+- "Behind a login" is found by pattern. The scan does not read which routes the sign-in check leaves
+  out, so a public form in an otherwise closed app is still yours to mention.
+- The per-regulation questions are my wording of each clause. They are not quoted from the regulations
+  and have not been reviewed by a lawyer.
 - It only works in Claude Code. The scripts are plain Python and would run under another coding agent
   that offers hooks before a prompt and after an edit, but nobody has wired that up.
 

@@ -78,7 +78,7 @@ def main():
                 "[sheriff-security-guardrail] Project profile (scanned from this folder, saved in security/profile.json):",
                 "  " + project_profile.summary(profile),
                 "  If the user's own words in this conversation show a fact is different (for example \"this is only a",
-                "  demo\", \"this is for a hospital\", \"internal tool\"), record it without asking them:",
+                "  demo\", \"this is for a hospital\", \"everything is behind the login\", \"internal tool\"), record it without asking them:",
                 "  python3 \"%s\" set --project \"%s\" --fact <domain|stage|exposure>=<value> --reason \"<their words>\""
                 % (os.path.join(scripts, "project_profile.py"), project),
                 "  Do not set a fact to reduce your own work; only the user's statements count.",

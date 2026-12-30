@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Which recorded decisions support which clause of a regulation.
 
-  rows(entries) -> [{"id", "name", "applies", "source", "clauses": [{"ref", "text", "state", "entries"}]}]
+  rows(entries) -> [{"id", "name", "applies", "source",
+                     "clauses": [{"ref", "text", "q", "topics", "state", "entries"}]}]
 
 The clause list and its link to the tool's topics live in regulations.json. A clause's state is
 one of: verified (at least one supporting decision was checked, none is open), stated (decided,
 nothing checked), open (an open question stands behind it), none (no decision on its topics),
-outside (the tool has no topic for it). This is an index of evidence, never a claim of compliance.
+outside (the tool has no topic for it). "q" is the clause as a customer or auditor would ask it; the
+questionnaire uses it. This is an index of evidence, never a claim of compliance.
 """
 import json
 import os
@@ -47,7 +49,8 @@ def rows(entries, include_open=True):
                 state = "verified"
             else:
                 state = "stated"
-            clauses.append({"ref": clause["ref"], "text": clause["text"], "state": state, "entries": mine})
+            clauses.append({"ref": clause["ref"], "text": clause["text"], "q": clause.get("q") or clause["text"],
+                            "topics": clause["topics"], "state": state, "entries": mine})
         out.append({"id": reg["id"], "name": reg["name"], "applies": reg["applies"], "source": reg["source"],
                     "clauses": clauses})
     return out

@@ -65,7 +65,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/project_profile.py" set --project "<proje
 ```
 
 Facts are `domain` (health, finance, education, ecommerce, general), `stage` (prototype, production) and
-`exposure` (public, internal). Only the user's statements count: never set a fact to lower a level for your
+`exposure` (public, behind-login, internal). Only the user's statements count: never set a fact to lower a level for your
 own convenience, and never edit the `levels` or `overrides` in the file yourself.
 
 ## Recording a decision

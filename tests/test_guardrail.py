@@ -386,6 +386,94 @@ class Verified(Project):
         self.assertIn("0 verified, 1 reported as verified", out.stdout, out.stderr)
 
 
+class Exposure(Project):
+    def facts(self):
+        return project_profile.scan_facts(self.project)
+
+    def levels(self, **facts):
+        base = {"domain": "general", "data": ["personal"], "features": ["web", "auth", "database"],
+                "stage": "production", "exposure": "public"}
+        base.update(facts)
+        topics = [t["id"] for t in common.load_topics()["topics"]]
+        return {k: v["level"] for k, v in project_profile.compute_levels(base, {}, topics).items()}
+
+    def test_a_web_app_with_no_gate_is_public(self):
+        self.write("public/index.html", "<form></form>")
+        self.write("src/login.js", "app.post('/login', requireAuth, handler)\n")
+        self.assertEqual("public", self.facts()[0]["exposure"])
+
+    def test_a_sign_in_check_for_the_whole_app_is_behind_login(self):
+        self.write("public/index.html", "<form></form>")
+        for rel, text in (("src/middleware.ts", "export { default } from 'next-auth/middleware'\n"),
+                          ("server.js", "app.use(requireAuth)\n"),
+                          ("settings.py", "MIDDLEWARE = ['django.contrib.auth.middleware.LoginRequiredMiddleware']\n")):
+            self.write(rel, text)
+            facts, evidence = self.facts()
+            self.assertEqual("behind-login", facts["exposure"], rel)
+            self.assertIn(rel, evidence["exposure"])
+            os.remove(os.path.join(self.project, rel))
+
+    def test_a_gate_without_a_web_app_says_nothing(self):
+        self.write("server.js", "app.use(requireAuth)\n")
+        self.assertEqual("unknown", self.facts()[0]["exposure"])
+
+    def test_behind_login_lowers_abuse_and_nothing_else(self):
+        public, gated = self.levels(), self.levels(exposure="behind-login")
+        self.assertEqual(("standard", "light"), (public["abuse"], gated["abuse"]))
+        self.assertEqual({"abuse"}, {k for k in public if public[k] != gated[k]})
+
+    def test_behind_login_keeps_abuse_strict_when_money_moves(self):
+        feats = ["web", "auth", "database", "payments"]
+        self.assertEqual("strict", self.levels(exposure="behind-login", features=feats)["abuse"])
+
+    def test_the_user_can_state_it(self):
+        self.write("public/index.html", "<form></form>")
+        project_profile.refresh(self.project)
+        out = subprocess.run([sys.executable, os.path.join(SCRIPTS, "project_profile.py"), "set", "--project",
+                              self.project, "--fact", "exposure=behind-login", "--reason", "user: all behind login"],
+                             capture_output=True, text=True, env=self.env)
+        self.assertEqual(0, out.returncode, out.stderr)
+        rescanned = project_profile.refresh(self.project)  # a stated fact outlives the scan that says "public"
+        self.assertEqual("public", rescanned["facts"]["exposure"])
+        self.assertEqual("behind-login", project_profile.effective_facts(rescanned)["exposure"])
+
+
+class RegulationQuestions(Project):
+    def pack(self):
+        out = subprocess.run([sys.executable, os.path.join(SCRIPTS, "build_pack.py"), "--project", self.project],
+                             capture_output=True, text=True, env=self.env)
+        self.assertEqual(0, out.returncode, out.stderr)
+        folder = os.path.join(self.project, "security", "evidence-pack")
+        return {name: common.read_text(os.path.join(folder, name))
+                for name in ("questionnaire.md", "evidence-pack.html", "evidence-pack-customer.html")}
+
+    def test_every_clause_has_its_own_question(self):
+        import regulation_map
+        for reg in regulation_map.load()["regulations"]:
+            for clause in reg["clauses"]:
+                self.assertTrue(clause.get("q", "").endswith("?"), "%s %s" % (reg["id"], clause["ref"]))
+
+    def test_a_decision_answers_the_question_each_regulation_asks(self):
+        self.add("--decision", "Each tenant sees only its own rows.")
+        text = self.pack()["questionnaire.md"]
+        part = text.split("# The same answers, worded per regulation")[1]
+        for heading in ("## GDPR", "## KVKK", "## Cyber Resilience Act", "## NIS2"):
+            self.assertIn(heading, part)
+        nis2 = part.split("## NIS2")[1]
+        access = nis2.split("### (i): What are your access control policies")[1].split("###")[0]
+        self.assertIn("Each tenant sees only its own rows.", access)
+        self.assertIn("**Gap:** no recorded decision covers this question.", nis2.split("### (h)")[1].split("###")[0])
+        self.assertIn("**Answer by hand:**", nis2.split("### (c)")[1].split("###")[0])
+
+    def test_an_open_question_is_never_part_of_a_customer_answer(self):
+        self.add("--decision", "Who may read the audit log?", "--status", "open")
+        files = self.pack()
+        self.assertIn("Not decided yet", files["questionnaire.md"].split("worded per regulation")[1])
+        self.assertIn("Who may read the audit log?", files["questionnaire.md"])
+        self.assertNotIn("Not decided yet", files["evidence-pack-customer.html"])
+        self.assertIn("What are your access control policies", files["evidence-pack-customer.html"])
+
+
 class Root(Project):
     def test_a_subfolder_uses_the_repository_root(self):
         sub = os.path.join(self.project, "src", "lib")

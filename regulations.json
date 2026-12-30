@@ -10,6 +10,7 @@
         {
           "ref": "Art. 5(1)(c)",
           "text": "Process only the personal data that is needed",
+          "q": "Which personal data do you collect, and why is each field necessary for its purpose (data minimisation)?",
           "topics": [
             "personal-data"
           ]
@@ -17,6 +18,7 @@
         {
           "ref": "Art. 5(1)(e)",
           "text": "Keep personal data no longer than needed",
+          "q": "How long do you keep personal data, and what happens to it when that period ends (storage limitation)?",
           "topics": [
             "personal-data"
           ]
@@ -24,6 +26,7 @@
         {
           "ref": "Art. 25",
           "text": "Data protection by design and by default",
+          "q": "How is data protection built into the design and the default settings of the product?",
           "topics": [
             "personal-data",
             "access-control"
@@ -32,6 +35,7 @@
         {
           "ref": "Art. 28",
           "text": "Processors acting on your behalf are known and bound by contract",
+          "q": "Which processors and sub-processors handle personal data on your behalf, and is each one bound by a contract?",
           "topics": [
             "third-party"
           ]
@@ -39,6 +43,7 @@
         {
           "ref": "Art. 30",
           "text": "Records of what is processed, why, and who receives it",
+          "q": "Do you keep a record of processing activities: what is processed, for which purpose, and who receives it?",
           "topics": [
             "personal-data",
             "third-party"
@@ -47,6 +52,7 @@
         {
           "ref": "Art. 32",
           "text": "Security of processing appropriate to the risk",
+          "q": "Which technical and organisational measures secure the processing, and how do they match the risk?",
           "topics": [
             "authentication",
             "access-control",
@@ -59,6 +65,7 @@
         {
           "ref": "Art. 33",
           "text": "A breach can be detected and reported in time",
+          "q": "How would you detect a personal data breach, and can you report it in the time the regulation allows?",
           "topics": [
             "logging"
           ]
@@ -66,6 +73,7 @@
         {
           "ref": "Art. 44",
           "text": "Transfers outside the EU are identified",
+          "q": "Is personal data transferred outside the EU, and if so to which recipients and countries?",
           "topics": [
             "third-party"
           ]
@@ -73,11 +81,13 @@
         {
           "ref": "Art. 12-22",
           "text": "Requests from the people concerned (access, erasure, objection) are handled",
+          "q": "How do you handle requests from the people concerned, such as access, erasure or objection?",
           "topics": []
         },
         {
           "ref": "Art. 35",
           "text": "Impact assessment for high-risk processing",
+          "q": "Have you carried out a data protection impact assessment for high-risk processing?",
           "topics": []
         }
       ]
@@ -91,6 +101,7 @@
         {
           "ref": "Art. 4",
           "text": "General principles: limited to the purpose, kept only as long as needed",
+          "q": "Is personal data processed only for a stated purpose, and kept only as long as that purpose needs?",
           "topics": [
             "personal-data"
           ]
@@ -98,6 +109,7 @@
         {
           "ref": "Art. 7",
           "text": "Personal data is erased, destroyed or anonymised when the reason for processing ends",
+          "q": "How is personal data erased, destroyed or anonymised when the reason for processing ends?",
           "topics": [
             "personal-data"
           ]
@@ -105,6 +117,7 @@
         {
           "ref": "Art. 8-9",
           "text": "Transfers to third parties and abroad are identified",
+          "q": "Which third parties receive personal data, and is any of it transferred abroad?",
           "topics": [
             "third-party"
           ]
@@ -112,6 +125,7 @@
         {
           "ref": "Art. 12",
           "text": "Technical and administrative measures for data security",
+          "q": "Which technical and administrative measures do you take for data security?",
           "topics": [
             "authentication",
             "access-control",
@@ -122,11 +136,13 @@
         {
           "ref": "Art. 10",
           "text": "People are informed when their data is collected",
+          "q": "How do you inform people at the time their data is collected?",
           "topics": []
         },
         {
           "ref": "Art. 16",
           "text": "Registration with the data controllers' registry (VERBIS), where required",
+          "q": "Are you registered with the data controllers' registry (VERBIS), if you are required to be?",
           "topics": []
         }
       ]
@@ -140,6 +156,7 @@
         {
           "ref": "I(2)(a)",
           "text": "No known exploitable vulnerabilities when made available",
+          "q": "Is the product made available without known exploitable vulnerabilities, and how do you know?",
           "topics": [
             "dependencies"
           ]
@@ -147,6 +164,7 @@
         {
           "ref": "I(2)(d)",
           "text": "Protection against unauthorised access",
+          "q": "How does the product protect against unauthorised access?",
           "topics": [
             "authentication",
             "access-control"
@@ -155,6 +173,7 @@
         {
           "ref": "I(2)(e)",
           "text": "Confidentiality of stored and transmitted data",
+          "q": "How is the confidentiality of stored and transmitted data protected?",
           "topics": [
             "secrets"
           ]
@@ -162,6 +181,7 @@
         {
           "ref": "I(2)(f)",
           "text": "Integrity of data, commands and configuration",
+          "q": "How is the integrity of data, commands and configuration protected?",
           "topics": [
             "input-handling",
             "file-upload"
@@ -170,6 +190,7 @@
         {
           "ref": "I(2)(g)",
           "text": "Only necessary data is processed",
+          "q": "Does the product process only the data it needs?",
           "topics": [
             "personal-data"
           ]
@@ -177,6 +198,7 @@
         {
           "ref": "I(2)(h)",
           "text": "Essential functions stay available, including under denial-of-service",
+          "q": "How do essential functions stay available, including under a denial-of-service attack?",
           "topics": [
             "abuse"
           ]
@@ -184,6 +206,7 @@
         {
           "ref": "I(2)(j)",
           "text": "Attack surfaces are limited, including external interfaces",
+          "q": "How are attack surfaces limited, including external interfaces?",
           "topics": [
             "input-handling",
             "file-upload",
@@ -193,6 +216,7 @@
         {
           "ref": "I(2)(l)",
           "text": "Security-relevant activity is recorded and monitored",
+          "q": "Which security-relevant activity is recorded and monitored?",
           "topics": [
             "logging"
           ]
@@ -200,6 +224,7 @@
         {
           "ref": "I(2)(m)",
           "text": "Users can permanently remove their data and settings",
+          "q": "Can users permanently remove their data and settings?",
           "topics": [
             "personal-data"
           ]
@@ -207,6 +232,7 @@
         {
           "ref": "II(1)",
           "text": "Components are identified and documented (software bill of materials)",
+          "q": "Are the product's components identified and documented, for example in a software bill of materials?",
           "topics": [
             "dependencies"
           ]
@@ -214,6 +240,7 @@
         {
           "ref": "II(2)",
           "text": "Vulnerabilities are addressed without delay",
+          "q": "How are vulnerabilities addressed once they are known, and how fast?",
           "topics": [
             "dependencies"
           ]
@@ -221,31 +248,37 @@
         {
           "ref": "I(2)(b)",
           "text": "Secure-by-default configuration, with a reset to the original state",
+          "q": "Does the product ship with a secure default configuration, and can it be reset to its original state?",
           "topics": []
         },
         {
           "ref": "I(2)(c)",
           "text": "Vulnerabilities can be fixed through security updates",
+          "q": "Can vulnerabilities be fixed through security updates?",
           "topics": []
         },
         {
           "ref": "I(2)(i)",
           "text": "The product does not harm the availability of other devices or networks",
+          "q": "How do you make sure the product does not harm the availability of other devices or networks?",
           "topics": []
         },
         {
           "ref": "I(2)(k)",
           "text": "Exploitation mitigation limits the impact of an incident",
+          "q": "Which exploitation mitigations limit the impact of an incident?",
           "topics": []
         },
         {
           "ref": "II(3)",
           "text": "Regular security testing and review",
+          "q": "How regularly is the product's security tested and reviewed?",
           "topics": []
         },
         {
           "ref": "II(4)-(8)",
           "text": "Disclosure policy, a contact for reports, and secure, free distribution of updates",
+          "q": "Do you have a vulnerability disclosure policy, a contact for reports, and a secure, free way to distribute updates?",
           "topics": []
         }
       ]
@@ -259,6 +292,7 @@
         {
           "ref": "(b)",
           "text": "Incident handling",
+          "q": "How are incidents handled, from detection to reporting?",
           "topics": [
             "logging"
           ]
@@ -266,6 +300,7 @@
         {
           "ref": "(d)",
           "text": "Supply chain security, including suppliers and service providers",
+          "q": "How do you manage security in your supply chain, including suppliers and service providers?",
           "topics": [
             "third-party",
             "dependencies"
@@ -274,6 +309,7 @@
         {
           "ref": "(e)",
           "text": "Security in development and maintenance, including vulnerability handling",
+          "q": "How is security handled in development and maintenance, including vulnerability handling?",
           "topics": [
             "input-handling",
             "file-upload",
@@ -283,6 +319,7 @@
         {
           "ref": "(h)",
           "text": "Cryptography and, where appropriate, encryption",
+          "q": "Where do you use cryptography and encryption?",
           "topics": [
             "secrets"
           ]
@@ -290,6 +327,7 @@
         {
           "ref": "(i)",
           "text": "Access control policies and asset management",
+          "q": "What are your access control policies, and how do you keep track of assets?",
           "topics": [
             "access-control"
           ]
@@ -297,6 +335,7 @@
         {
           "ref": "(j)",
           "text": "Multi-factor authentication and secured communications, where appropriate",
+          "q": "Where do you use multi-factor authentication and secured communications?",
           "topics": [
             "authentication"
           ]
@@ -304,21 +343,25 @@
         {
           "ref": "(a)",
           "text": "Policies on risk analysis and information system security",
+          "q": "Which policies do you have on risk analysis and information system security?",
           "topics": []
         },
         {
           "ref": "(c)",
           "text": "Business continuity: backups, disaster recovery, crisis management",
+          "q": "How do you ensure business continuity: backups, disaster recovery and crisis management?",
           "topics": []
         },
         {
           "ref": "(f)",
           "text": "Assessing whether the measures work",
+          "q": "How do you assess whether your security measures work?",
           "topics": []
         },
         {
           "ref": "(g)",
           "text": "Basic cyber hygiene and training",
+          "q": "Which basic cyber hygiene practices and training are in place?",
           "topics": []
         }
       ]
