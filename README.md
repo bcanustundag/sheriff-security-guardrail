@@ -1,3 +1,5 @@
+<img src=".claude-plugin/icon.png" alt="Sheriff badge" width="96">
+
 # sheriff-security-guardrail
 
 Sheriff is a Claude Code plugin that keeps watch over security and privacy while you build with an LLM.
