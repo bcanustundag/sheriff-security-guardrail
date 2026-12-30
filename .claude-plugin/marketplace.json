@@ -1,12 +1,12 @@
 {
-  "name": "security-guardrail-local",
-  "description": "The security-guardrail plugin for Claude Code.",
+  "name": "sheriff-security-guardrail",
+  "description": "Sheriff: the security guardrail plugin for Claude Code.",
   "owner": {
     "name": "Baris Can Ustundag"
   },
   "plugins": [
     {
-      "name": "security-guardrail",
+      "name": "sheriff-security-guardrail",
       "source": "./",
       "description": "Raises the weight of security and privacy while you build, records the decisions in a ledger, and turns it into an evidence pack."
     }

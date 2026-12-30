@@ -44,7 +44,7 @@ def topics_from_code(project, state, data, rels):
     if not fresh:
         return ""
     hits = {topic["id"]: where for topic, where in found}
-    lines = ["[security-guardrail] The code you just changed touches security or privacy in a way the request did "
+    lines = ["[sheriff-security-guardrail] The code you just changed touches security or privacy in a way the request did "
              "not mention:"]
     for topic, _, _ in fresh:
         where = "; ".join("%s in %s" % (what, rel) for rel, what in hits[topic["id"]][:3])
@@ -108,7 +108,7 @@ def main():
         answer["hookSpecificOutput"] = {"hookEventName": "PostToolUse", "additionalContext": context}
     if fresh:
         answer.update({"decision": "block", "reason": (
-            "[security-guardrail] Possible hardcoded secret: %s. Move it to an environment variable or "
+            "[sheriff-security-guardrail] Possible hardcoded secret: %s. Move it to an environment variable or "
             "secret store, leave only a placeholder in an example file, and tell the user to rotate the key if "
             "it was real. If it is a placeholder or test value, say so and carry on."
             % "; ".join(fresh[:5]))})

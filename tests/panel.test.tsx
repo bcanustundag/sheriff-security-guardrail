@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 const PANE = {
-  plugin: 'security-guardrail',
+  plugin: 'sheriff-security-guardrail',
   component: 'Pane',
   requestId: 'security-ledger',
   props: {

@@ -45,6 +45,6 @@ export type Panel = {
 
 declare module 'claude-code' {
   interface PluginState {
-    'security-guardrail': { panel: Shaped<Panel> }
+    'sheriff-security-guardrail': { panel: Shaped<Panel> }
   }
 }

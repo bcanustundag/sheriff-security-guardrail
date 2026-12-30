@@ -59,7 +59,7 @@ def main():
     if found["block"] and not override:
         guard_events.log(project, "prompt-blocked", join_kinds(found["block"]))
         print(json.dumps({"decision": "block", "reason": (
-            "[security-guardrail] Prompt not sent: it looks like it contains %s. Nothing was passed to the "
+            "[sheriff-security-guardrail] Prompt not sent: it looks like it contains %s. Nothing was passed to the "
             "model. Remove the value and refer to it by name instead (for example the environment variable "
             "it lives in). If it is a fake or test value, send the prompt again with the words "
             "\"guardrail: allow\" in it." % join_kinds(found["block"]))}))
@@ -75,7 +75,7 @@ def main():
             profile = project_profile.refresh(project)
             state["profiled"] = True
             lines += [
-                "[security-guardrail] Project profile (scanned from this folder, saved in security/profile.json):",
+                "[sheriff-security-guardrail] Project profile (scanned from this folder, saved in security/profile.json):",
                 "  " + project_profile.summary(profile),
                 "  If the user's own words in this conversation show a fact is different (for example \"this is only a",
                 "  demo\", \"this is for a hospital\", \"internal tool\"), record it without asking them:",
@@ -89,8 +89,8 @@ def main():
             facts = profile.get("facts") or {}
             if facts.get("source_files", 0) >= 15 and not common.load_ledger(project)["entries"]:
                 lines += [
-                    "[security-guardrail] This is an existing project with no decision ledger yet. At the end of your",
-                    "  reply, tell the user in one sentence that /security-guardrail:baseline records the decisions the",
+                    "[sheriff-security-guardrail] This is an existing project with no decision ledger yet. At the end of your",
+                    "  reply, tell the user in one sentence that /sheriff-security-guardrail:baseline records the decisions the",
                     "  code already makes, so later requests only ask about what is new. Do not run it unless asked.",
                     "",
                 ]
@@ -105,7 +105,7 @@ def main():
         common.match_topics(prompt, config["topics"], config.get("vocabulary", {})), levels, state)
     if fresh:
         lines += [
-            "[security-guardrail] This request touches security or privacy. Give the points below the same",
+            "[sheriff-security-guardrail] This request touches security or privacy. Give the points below the same",
             "weight as the functional requirements.",
             "",
         ]
@@ -116,10 +116,10 @@ def main():
     if found["warn"] and not override:
         # Personal data that is often sent on purpose: let it through, tell the user, and tell the
         # model to keep it out of code, logs and commits.
-        notice = ("[security-guardrail] This prompt contains %s. It was sent to the model. If that was not "
+        notice = ("[sheriff-security-guardrail] This prompt contains %s. It was sent to the model. If that was not "
                   "intended, avoid pasting personal data; a placeholder usually works as well."
                   % join_kinds(found["warn"]))
-        lines += ["", "[security-guardrail] The user's prompt contains %s. Treat it as personal data: use it for "
+        lines += ["", "[sheriff-security-guardrail] The user's prompt contains %s. Treat it as personal data: use it for "
                   "this task only, and do not copy it into source files, tests, logs, commit messages or the "
                   "decision ledger; use a placeholder there." % join_kinds(found["warn"])]
 

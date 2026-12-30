@@ -1,4 +1,4 @@
-# security-guardrail
+# sheriff-security-guardrail
 
 A Claude Code plugin that raises the weight of security and privacy while you build, and turns the
 decisions made along the way into an evidence pack.
@@ -8,14 +8,14 @@ decisions made along the way into an evidence pack.
 | Step | What happens | File |
 |---|---|---|
 | Guard | A prompt that carries a secret or an identity number is stopped before the model sees it; reads of secret files are refused. See "Keeping secrets out of the conversation". | `scripts/sensitive.py`, `scripts/prompt_hook.py`, `scripts/read_guard.py` |
-| Baseline | For an existing project, `/security-guardrail:baseline` records once what the code already does, and the gaps, so later requests only ask about what is new. | `commands/baseline.md` |
+| Baseline | For an existing project, `/sheriff-security-guardrail:baseline` records once what the code already does, and the gaps, so later requests only ask about what is new. | `commands/baseline.md` |
 | Ask | When a prompt touches a security topic, the matching practices and questions are added to Claude's context. Each topic is injected once per session, three at most per prompt. | `scripts/prompt_hook.py`, `topics.json` |
 | Notice | When changed code touches a topic the request did not mention (a new endpoint, a personal field in the schema, a new package), the topic is raised right after the edit, with the file that caused it. | `scripts/code_triggers.py`, `scripts/post_edit_hook.py` |
 | Build | Claude follows the method in the skill: answer from the code, make the answer true, prove it with a check where possible. | `skills/security-practices/SKILL.md` |
 | Record | Each decision goes into `security/ledger.json` in the project. If files changed (by any tool, shell commands and commits included) and a triggered topic has no decision, Claude is stopped once and asked to record it or mark it not applicable. "Not applicable" counts only in the session it was recorded in. | `scripts/ledger.py`, `scripts/stop_hook.py` |
 | Check | Every changed file is scanned for hardcoded secrets, shell edits included; a finding goes straight back to Claude to remove. | `scripts/checks.py`, `scripts/post_edit_hook.py` |
 | Show | A band above the prompt and a panel beside the chat, under the name Sheriff. See "The band and the panel". | `hooks/register.tsx` |
-| Prove | `/security-guardrail:evidence-pack` generates the pack from the ledger. | `scripts/build_pack.py` |
+| Prove | `/sheriff-security-guardrail:evidence-pack` generates the pack from the ledger. | `scripts/build_pack.py` |
 
 ## The project profile
 
@@ -104,18 +104,18 @@ The pack is a self-assessment, not an audit or certification.
 In Claude Code:
 
 ```
-/plugin install security-guardrail --marketplace bcanustundag/security-guardrail
+/plugin install sheriff-security-guardrail --marketplace bcanustundag/sheriff-security-guardrail
 ```
 
 Or run it from a clone without installing:
 
 ```bash
-git clone https://github.com/bcanustundag/security-guardrail
-claude --plugin-dir ./security-guardrail
+git clone https://github.com/bcanustundag/sheriff-security-guardrail
+claude --plugin-dir ./sheriff-security-guardrail
 ```
 
 Then ask for something like "add a signup form that stores email and phone", and afterwards run
-`/security-guardrail:evidence-pack`.
+`/sheriff-security-guardrail:evidence-pack`.
 
 The scripts also run on their own (Python 3.9+, no dependencies):
 

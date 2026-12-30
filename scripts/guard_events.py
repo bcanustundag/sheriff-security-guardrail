@@ -25,7 +25,7 @@ KEEP = 20
 
 def _path(project):
     digest = hashlib.sha1(os.path.realpath(project).encode("utf-8")).hexdigest()[:16]
-    folder = os.path.join(tempfile.gettempdir(), "security-guardrail")
+    folder = os.path.join(tempfile.gettempdir(), "sheriff-security-guardrail")
     os.makedirs(folder, exist_ok=True)
     return os.path.join(folder, "guard-%s.json" % digest)
 

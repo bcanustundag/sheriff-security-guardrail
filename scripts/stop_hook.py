@@ -74,7 +74,7 @@ def main():
             "--run \"<test command>\" --status verified', or resolve it to --status open and tell the user what is unproven."
             % ", ".join(unproven))
     parts.append("Then tell the user what was recorded and what is open.")
-    print(json.dumps({"decision": "block", "reason": "[security-guardrail] " + " ".join(parts)}))
+    print(json.dumps({"decision": "block", "reason": "[sheriff-security-guardrail] " + " ".join(parts)}))
 
 
 if __name__ == "__main__":

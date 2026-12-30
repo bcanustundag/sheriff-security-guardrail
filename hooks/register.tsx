@@ -3,7 +3,7 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import type { Entry, Guard, GuardEvent, Panel, Status, Topic } from '../types'
 
-const BASELINE = '/security-guardrail:baseline'
+const BASELINE = '/sheriff-security-guardrail:baseline'
 const PANE = 'security-ledger'
 // How many open questions the panel lists before "Show more".
 const FEW = 3
@@ -24,7 +24,7 @@ const EMPTY: Panel = {
   note: '',
 }
 const panel = atom(
-  { plugin: 'security-guardrail', key: 'panel' } as const,
+  { plugin: 'sheriff-security-guardrail', key: 'panel' } as const,
   EMPTY,
   { shape: 'panel-4' },
 )

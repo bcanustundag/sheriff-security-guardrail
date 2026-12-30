@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 const BAND = {
-  plugin: 'security-guardrail',
+  plugin: 'sheriff-security-guardrail',
   component: 'AbovePrompt',
   requestId: 'above-prompt',
   props: {
@@ -138,6 +138,6 @@ test('a project with no decisions yet runs the baseline from the band', async ($
 
   expect(await ui.find({ type: 'Text', text: /no baseline yet/ })).toBeDefined()
   await ui.press({ key: 'run-baseline' })
-  expect(ran).toEqual(['security-guardrail:baseline'])
+  expect(ran).toEqual(['sheriff-security-guardrail:baseline'])
   await ui.unmount()
 })

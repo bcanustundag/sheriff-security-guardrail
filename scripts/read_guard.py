@@ -83,7 +83,7 @@ def hook():
         return
     guard_events.log(project, "read-blocked", name)
     me = os.path.abspath(__file__)
-    deny("[security-guardrail] %s holds secrets, so its contents are kept out of this conversation. "
+    deny("[sheriff-security-guardrail] %s holds secrets, so its contents are kept out of this conversation. "
          "Use the example file (.env.example) for the variable names, or list the names without values: "
          "python3 \"%s\" names \"%s\". If you need a value, ask the user to set it themselves; do not ask "
          "them to paste it. The user can allow it from the Sheriff band above the prompt (once, or always for "

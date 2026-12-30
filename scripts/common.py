@@ -158,7 +158,7 @@ def git_commit(project):
 
 def _state_path(session_id):
     safe = re.sub(r"[^A-Za-z0-9_-]", "_", session_id or "unknown")
-    folder = os.path.join(tempfile.gettempdir(), "security-guardrail")
+    folder = os.path.join(tempfile.gettempdir(), "sheriff-security-guardrail")
     os.makedirs(folder, exist_ok=True)
     return os.path.join(folder, safe + ".json")
 
