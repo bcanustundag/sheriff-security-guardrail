@@ -98,6 +98,11 @@ prompt history.
 
 ## The band and the panel
 
+![Claude Code with the Sheriff ledger panel open on a demo shop: profile tags, one verified, four stated and three open decisions, an open question with Accept risk and Ask Claude buttons, and the band above the prompt](docs/panel.png)
+
+The screen above is Claude Code running in an invented shop project, with the panel open and the band
+above the prompt. It was captured from a real session and drawn from the terminal's output.
+
 The band sits above the prompt. It shows how many decisions are open, verified and stated, and it opens
 the panel. It also carries whatever needs an answer right now: a refused read with its Allow buttons, a
 stopped prompt, and **Run baseline** for a project with no decisions yet.
