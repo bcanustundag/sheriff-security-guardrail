@@ -1,0 +1,5 @@
+# What the plugin writes when it runs on its own folder
+/security/
+__pycache__/
+*.pyc
+.DS_Store

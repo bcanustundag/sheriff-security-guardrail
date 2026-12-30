@@ -1,0 +1,430 @@
+#!/usr/bin/env python3
+"""Project profile: what the app is, and how strict each topic should be.
+
+  project_profile.py scan --project DIR         scan the folder, write security/profile.json
+  project_profile.py show --project DIR         print the profile and the level of each topic
+  project_profile.py set  --project DIR --fact key=value --reason "..."
+                                        record a fact learned from the conversation
+
+The scan is deterministic: it reads manifests and source files, never asks anyone,
+and writes down the evidence for each fact. Fixed rules turn the facts into a level
+per topic (strict, standard, light, off). A person can set a level by hand under
+"overrides" in security/profile.json: {"dependencies": "off"}.
+"""
+import argparse
+import json
+import os
+import re
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import common  # noqa: E402
+
+LEVELS = ["off", "light", "standard", "strict"]
+PROFILE_REL = os.path.join("security", "profile.json")
+SKIP_DIRS = {"node_modules", "venv", "env", "dist", "build", "__pycache__", "vendor",
+             "coverage", "target", "out"}
+CODE_EXT = {".js", ".jsx", ".ts", ".tsx", ".mjs", ".py", ".go", ".rb", ".php", ".java", ".cs",
+            ".sql", ".prisma", ".vue", ".svelte", ".html"}
+MAX_FILES = 600
+MAX_BYTES = 100000
+
+# Facts a conversation may set, and the values each accepts.
+CHAT_FACTS = {
+    "domain": ["health", "finance", "education", "ecommerce", "general"],
+    "stage": ["prototype", "production"],
+    "exposure": ["public", "internal"],
+}
+
+FEATURE_DEPS = {
+    "auth": ["passport", "next-auth", "jsonwebtoken", "bcrypt", "bcryptjs", "argon2", "flask-login",
+             "django-allauth", "authlib", "pyjwt", "@clerk/nextjs", "@auth0/auth0-react", "lucia",
+             "@supabase/supabase-js", "firebase", "devise", "express-session"],
+    "payments": ["stripe", "@stripe/stripe-js", "iyzipay", "braintree", "paypal-rest-sdk",
+                 "@paypal/checkout-server-sdk", "adyen"],
+    "upload": ["multer", "formidable", "busboy", "boto3", "@aws-sdk/client-s3", "aws-sdk",
+               "@google-cloud/storage", "python-multipart", "cloudinary"],
+    "database": ["pg", "mysql", "mysql2", "mongoose", "mongodb", "prisma", "@prisma/client", "sequelize",
+                 "typeorm", "knex", "sqlalchemy", "psycopg2", "psycopg2-binary", "psycopg", "pymongo",
+                 "django", "@supabase/supabase-js", "firebase", "drizzle-orm", "sqlite3", "better-sqlite3"],
+    "web": ["express", "fastify", "koa", "hono", "next", "nuxt", "react", "vue", "svelte", "flask",
+            "fastapi", "django", "rails", "gin", "@nestjs/core", "starlette", "aiohttp"],
+    "third-party": ["@sendgrid/mail", "sendgrid", "twilio", "mailgun-js", "mailgun.js", "nodemailer",
+                    "openai", "@anthropic-ai/sdk", "anthropic", "@sentry/node", "sentry-sdk",
+                    "posthog-js", "posthog-node", "analytics-node", "@segment/analytics-node", "resend",
+                    "mixpanel", "stripe", "iyzipay"],
+}
+
+SOURCE_HINTS = {
+    "auth": re.compile(r"\b(login|log_in|signin|sign_in|password_hash|bcrypt|jwt|session_id)\b", re.I),
+    "database": re.compile(r"\b(create table|insert into|select .{1,60} from)\b", re.I),
+    "upload": re.compile(r"\b(multipart/form-data|upload_file|file_upload|uploadfile)\b", re.I),
+}
+# Both are matched against text whose identifiers were split into words (see words()), so
+# patient_id, patientId and "patient" all count.
+PERSONAL = re.compile(
+    r"\b(e ?mail|phone|telefon|first ?name|last ?name|full ?name|birth ?date|date of birth|dob|"
+    r"home ?address|adres|passport|national ?id|tc ?kimlik|ssn)\b", re.I)
+# Only words that say what the app is about. Words with an everyday technical meaning stay out:
+# "diagnose" (debugging), "checkout" (git), "sku" (any parts list), "grade", "loan" (of a device).
+DOMAINS = [  # checked in this order; the first that is well supported wins
+    ("health", re.compile(r"\b(patients?|prescriptions?|medical ?records?|health ?records?|clinics?|hospitals?|"
+                          r"hasta|hastane)\b", re.I)),
+    ("finance", re.compile(r"\b(iban|bank ?accounts?|loan ?applications?|credit ?scores?|kyc|brokerage|"
+                           r"wire ?transfers?)\b", re.I)),
+    ("education", re.compile(r"\b(students?|pupils?|ogrenci|öğrenci|classrooms?|enrol+ments?)\b", re.I)),
+    ("ecommerce", re.compile(r"\b(shopping ?carts?|cart ?items?|add ?to ?cart|checkout ?sessions?|order ?items?|"
+                             r"storefront)\b", re.I)),
+]
+SCHEMA_EXT = {".prisma", ".sql"}  # the data model is the strongest evidence of a domain
+DEPLOY_FILES = ["Dockerfile", "docker-compose.yml", "docker-compose.yaml", "vercel.json", "netlify.toml",
+                "fly.toml", "Procfile", "render.yaml", "app.yaml", "serverless.yml"]
+
+
+def words(text):
+    """Split identifiers: patientId and patient_id become "patient Id" and "patient id"."""
+    return re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", re.sub(r"[_\-]+", " ", text))
+
+
+def profile_path(project):
+    return os.path.join(project, PROFILE_REL)
+
+
+def load_profile(project):
+    path = profile_path(project)
+    if not os.path.exists(path):
+        return None
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return None
+
+
+def read_deps(project):
+    deps = set()
+    for root, dirs, files in os.walk(project):
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not d.startswith(".")]
+        if root[len(project):].count(os.sep) > 3:
+            dirs[:] = []
+        for name in files:
+            path = os.path.join(root, name)
+            try:
+                if name == "package.json":
+                    with open(path, encoding="utf-8") as f:
+                        pkg = json.load(f)
+                    for key in ("dependencies", "devDependencies"):
+                        deps.update(k.lower() for k in (pkg.get(key) or {}))
+                elif re.match(r"requirements.*\.txt$", name) or name == "pyproject.toml":
+                    with open(path, encoding="utf-8") as f:
+                        for raw in f:
+                            m = re.match(r"\s*[\"']?([A-Za-z0-9_.\-]+)", raw.split("#")[0])
+                            if m:
+                                deps.add(m.group(1).lower())
+                elif name == "go.mod":
+                    with open(path, encoding="utf-8") as f:
+                        for raw in f:
+                            m = re.match(r"\s*(?:require\s+)?([\w.\-/]+\.[\w.\-/]+)\s+v", raw)
+                            if m:
+                                deps.add(m.group(1).lower().split("/")[-1])
+            except Exception:
+                continue
+    return deps
+
+
+def scan_facts(project):
+    """Read the folder and return (facts, evidence). No network, no model."""
+    deps = read_deps(project)
+    features, evidence = set(), {}
+    for feature, names in FEATURE_DEPS.items():
+        hit = sorted(deps.intersection(names))
+        if hit:
+            features.add(feature)
+            evidence[feature] = "dependency: " + ", ".join(hit[:4])
+
+    personal_files, domain_files = [], {name: [] for name, _ in DOMAINS}
+    domain_terms = {name: set() for name, _ in DOMAINS}
+    code_files, has_tests, readme_text, seen = 0, False, "", 0
+    deploy = [f for f in DEPLOY_FILES if os.path.exists(os.path.join(project, f))]
+    if os.path.isdir(os.path.join(project, ".github", "workflows")):
+        deploy.append(".github/workflows")
+
+    for root, dirs, files in os.walk(project):
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not d.startswith(".")]
+        for name in sorted(files):
+            ext = os.path.splitext(name)[1].lower()
+            is_readme = name.lower().startswith("readme")
+            if ext not in CODE_EXT and not is_readme:
+                continue
+            if seen >= MAX_FILES:
+                break
+            seen += 1
+            path = os.path.join(root, name)
+            rel = os.path.relpath(path, project)
+            try:
+                with open(path, encoding="utf-8", errors="ignore") as f:
+                    text = f.read(MAX_BYTES)
+            except Exception:
+                continue
+            if is_readme:
+                readme_text += text
+                continue
+            code_files += 1
+            if re.search(r"(^|[/_.\-])(tests?|spec)([/_.\-]|$)", rel.lower()):
+                has_tests = True
+                continue  # test fixtures are not evidence of what the app holds
+            plain = words(text)
+            if PERSONAL.search(plain):
+                personal_files.append(rel)
+            for domain, pattern in DOMAINS:
+                terms = {re.sub(r"\W", "", t.lower()).rstrip("s") for t in pattern.findall(plain)}
+                if terms:
+                    domain_files[domain].append(rel)
+                    domain_terms[domain] |= terms
+            for feature, pattern in SOURCE_HINTS.items():
+                if feature not in features and pattern.search(text):
+                    features.add(feature)
+                    evidence[feature] = "source: " + rel
+            if ext == ".html" and "web" not in features:
+                features.add("web")
+                evidence["web"] = "source: " + rel
+
+    domain = "general"
+    for name, pattern in DOMAINS:
+        in_readme = bool(pattern.search(readme_text))
+        in_schema = any(os.path.splitext(f)[1].lower() in SCHEMA_EXT for f in domain_files[name])
+        # One stray word is not a domain, however many files repeat it: it takes the data model, two
+        # different terms across three files, or the README together with the code.
+        in_code = len(domain_files[name]) >= 3 and len(domain_terms[name]) >= 2
+        if in_schema or in_code or (in_readme and (domain_files[name] or code_files == 0)):
+            domain = name
+            evidence["domain"] = "terms found in " + ", ".join((domain_files[name] or ["README"])[:3])
+            break
+    evidence.setdefault("domain", "no domain-specific terms found")
+
+    data = []
+    if personal_files:
+        data.append("personal")
+        evidence["personal"] = "personal fields in " + ", ".join(personal_files[:3])
+    if domain in ("health", "education"):
+        data.append("special")
+        evidence["special"] = "%s domain: health data or data about minors is likely" % domain
+    if "payments" in features:
+        data.append("payment")
+
+    if deploy:
+        stage = "production"
+        evidence["stage"] = "deployment files: " + ", ".join(deploy[:3])
+    elif code_files < 15 and not has_tests:
+        stage = "prototype"
+        evidence["stage"] = "%d source files, no tests, no deployment files" % code_files
+    else:
+        stage = "unknown"
+        evidence["stage"] = "%d source files, %s, no deployment files" % (
+            code_files, "tests present" if has_tests else "no tests")
+
+    exposure = "public" if "web" in features else "unknown"
+    evidence["exposure"] = "web framework or pages found" if exposure == "public" else "no web framework found"
+
+    facts = {"domain": domain, "data": data, "features": sorted(features), "stage": stage,
+             "exposure": exposure, "source_files": code_files, "has_tests": has_tests}
+    return facts, evidence
+
+
+def effective_facts(profile):
+    facts = dict(profile.get("facts") or {})
+    for key, item in (profile.get("chat_facts") or {}).items():
+        facts[key] = item["value"]
+    # "special" follows from the domain alone, so it follows a corrected domain too.
+    data = set(facts.get("data") or []) - {"special"}
+    if facts.get("domain") in ("health", "education"):
+        data.add("special")
+    facts["data"] = sorted(data)
+    return facts
+
+
+def compute_levels(facts, overrides, topic_ids):
+    """Fixed, explainable rules: facts in, a level and a reason per topic out."""
+    data, feats = set(facts.get("data") or []), set(facts.get("features") or [])
+    domain, stage, exposure = facts.get("domain"), facts.get("stage"), facts.get("exposure")
+    sensitive = "special" in data or domain in ("health", "finance", "education")
+    personal = bool(data & {"personal", "special", "payment"})
+    why_sensitive = "%s domain" % domain if domain in ("health", "finance", "education") else "special-category data"
+    out = {}
+
+    def put(topic, level, reason):
+        # "absent": the scan found no such feature, so a request that adds it is new ground.
+        out[topic] = {"level": level, "reason": reason, "absent": reason.startswith("no ")}
+
+    if sensitive:
+        put("personal-data", "strict", why_sensitive)
+    elif personal:
+        put("personal-data", "standard", "personal fields found in the code")
+    else:
+        put("personal-data", "light", "no personal data found in the code")
+
+    if "auth" in feats:
+        put("authentication", "strict" if sensitive else "standard",
+            "login found" + (", " + why_sensitive if sensitive else ""))
+    else:
+        put("authentication", "light", "no login found in the code")
+
+    if "database" in feats:
+        put("access-control", "strict" if personal else "standard",
+            "a database holding personal data" if personal else "a database is used")
+    else:
+        put("access-control", "light", "no database found")
+
+    if "payments" in feats or sensitive:
+        put("secrets", "strict", "payments are handled" if "payments" in feats else why_sensitive)
+    else:
+        put("secrets", "standard", "default")
+
+    if sensitive:
+        put("input-handling", "strict", why_sensitive)
+    elif feats & {"web", "database"}:
+        put("input-handling", "standard", "a web app or database takes input")
+    else:
+        put("input-handling", "light", "no web app or database found")
+
+    if "upload" in feats:
+        put("file-upload", "strict" if sensitive else "standard",
+            "uploads found" + (", " + why_sensitive if sensitive else ""))
+    else:
+        put("file-upload", "light", "no upload handling found")
+
+    if "payments" in feats:
+        put("third-party", "strict", "a payment provider is integrated")
+    elif "third-party" in feats:
+        put("third-party", "standard", "external services are integrated")
+    else:
+        put("third-party", "light", "no external services found")
+
+    if sensitive:
+        put("logging", "strict", why_sensitive)
+    elif stage == "production":
+        put("logging", "standard", "the app is deployed")
+    else:
+        put("logging", "light", "not deployed yet")
+
+    if stage == "production":
+        put("dependencies", "standard", "the app is deployed")
+    else:
+        put("dependencies", "light", "not deployed yet; the component list covers it")
+
+    if "web" in feats and ("payments" in feats or "auth" in feats):
+        put("abuse", "strict" if "payments" in feats else "standard", "public endpoints with login or payments")
+    elif "web" in feats:
+        put("abuse", "standard", "public web endpoints")
+    else:
+        put("abuse", "light", "no web endpoints found")
+
+    def lower(topic, why):
+        item = out[topic]
+        index = LEVELS.index(item["level"])
+        if index > LEVELS.index("light"):
+            item["level"] = LEVELS[index - 1]
+            item["reason"] += "; lowered one step: " + why
+
+    if stage == "prototype":
+        for topic in out:
+            lower(topic, "prototype")
+    if exposure == "internal":
+        for topic in ("abuse", "input-handling"):
+            lower(topic, "internal use only")
+
+    # The floor: an automatic profile may not loosen these when personal data is exposed.
+    if personal and exposure != "internal":
+        for topic in ("personal-data", "access-control", "secrets"):
+            if LEVELS.index(out[topic]["level"]) < LEVELS.index("standard"):
+                out[topic] = {"level": "standard", "absent": False,
+                              "reason": "floor: personal data in an app that is not internal"}
+
+    for topic, level in (overrides or {}).items():
+        if topic in out and level in LEVELS:
+            out[topic] = {"level": level, "absent": False, "reason": "set by hand in security/profile.json"}
+
+    for topic in topic_ids:
+        out.setdefault(topic, {"level": "standard", "reason": "default", "absent": False})
+    return out
+
+
+def build_profile(project, previous=None):
+    facts, evidence = scan_facts(project)
+    profile = {
+        "version": 1,
+        "scanned": common.now_iso(),
+        "facts": facts,
+        "evidence": evidence,
+        "chat_facts": (previous or {}).get("chat_facts") or {},
+        "overrides": (previous or {}).get("overrides") or {},
+    }
+    # The user's choice about secret files, set from the band or by hand, outlives a rescan.
+    if (previous or {}).get("allow_secret_files"):
+        profile["allow_secret_files"] = True
+    topic_ids = [t["id"] for t in common.load_topics()["topics"]]
+    profile["levels"] = compute_levels(effective_facts(profile), profile["overrides"], topic_ids)
+    return profile
+
+
+def save_profile(project, profile):
+    path = profile_path(project)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(profile, f, indent=2, ensure_ascii=False)
+        f.write("\n")
+
+
+def refresh(project):
+    """Scan again, keeping what the conversation and the person set."""
+    profile = build_profile(project, load_profile(project))
+    save_profile(project, profile)
+    return profile
+
+
+def summary(profile):
+    facts = effective_facts(profile)
+    data = ", ".join(facts["data"]) or "none found"
+    feats = ", ".join(facts["features"]) or "none found"
+    return "%s domain · data: %s · features: %s · stage: %s · exposure: %s" % (
+        facts["domain"], data, feats, facts["stage"], facts["exposure"])
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    for name in ("scan", "show", "set"):
+        p = sub.add_parser(name)
+        p.add_argument("--project", default=None)
+        if name == "set":
+            p.add_argument("--fact", required=True, help="one of: " + "; ".join(
+                "%s=%s" % (k, "|".join(v)) for k, v in CHAT_FACTS.items()))
+            p.add_argument("--reason", required=True, help="the user's words that establish it")
+    args = parser.parse_args()
+    project = os.path.abspath(args.project) if args.project else common.default_project()
+
+    if args.cmd == "set":
+        if "=" not in args.fact:
+            sys.exit("error: --fact expects key=value")
+        key, value = [part.strip() for part in args.fact.split("=", 1)]
+        if key not in CHAT_FACTS or value not in CHAT_FACTS[key]:
+            sys.exit("error: allowed facts are " + "; ".join(
+                "%s=%s" % (k, "|".join(v)) for k, v in CHAT_FACTS.items()))
+        profile = load_profile(project) or build_profile(project)
+        profile.setdefault("chat_facts", {})[key] = {
+            "value": value, "reason": args.reason, "date": common.now_iso()}
+        save_profile(project, profile)
+        profile = refresh(project)
+        print("recorded %s=%s" % (key, value))
+    elif args.cmd == "scan":
+        profile = refresh(project)
+    else:
+        profile = load_profile(project) or build_profile(project)  # show never writes
+
+    print(summary(profile))
+    for topic, item in profile["levels"].items():
+        print("  %-16s %-9s %s" % (topic, item["level"], item["reason"]))
+
+
+if __name__ == "__main__":
+    main()

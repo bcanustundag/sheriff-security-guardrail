@@ -1,0 +1,327 @@
+{
+  "note": "Which decisions support which clause. This is an index of evidence, not a statement of compliance: a clause usually asks for more than the recorded decisions show, and whether a regulation applies at all is a legal question.",
+  "regulations": [
+    {
+      "id": "gdpr",
+      "name": "GDPR (EU 2016/679)",
+      "applies": "when personal data of people in the EU is processed",
+      "source": "article numbers from general knowledge of the regulation; not re-read against the official text when this map was written",
+      "clauses": [
+        {
+          "ref": "Art. 5(1)(c)",
+          "text": "Process only the personal data that is needed",
+          "topics": [
+            "personal-data"
+          ]
+        },
+        {
+          "ref": "Art. 5(1)(e)",
+          "text": "Keep personal data no longer than needed",
+          "topics": [
+            "personal-data"
+          ]
+        },
+        {
+          "ref": "Art. 25",
+          "text": "Data protection by design and by default",
+          "topics": [
+            "personal-data",
+            "access-control"
+          ]
+        },
+        {
+          "ref": "Art. 28",
+          "text": "Processors acting on your behalf are known and bound by contract",
+          "topics": [
+            "third-party"
+          ]
+        },
+        {
+          "ref": "Art. 30",
+          "text": "Records of what is processed, why, and who receives it",
+          "topics": [
+            "personal-data",
+            "third-party"
+          ]
+        },
+        {
+          "ref": "Art. 32",
+          "text": "Security of processing appropriate to the risk",
+          "topics": [
+            "authentication",
+            "access-control",
+            "secrets",
+            "input-handling",
+            "file-upload",
+            "dependencies"
+          ]
+        },
+        {
+          "ref": "Art. 33",
+          "text": "A breach can be detected and reported in time",
+          "topics": [
+            "logging"
+          ]
+        },
+        {
+          "ref": "Art. 44",
+          "text": "Transfers outside the EU are identified",
+          "topics": [
+            "third-party"
+          ]
+        },
+        {
+          "ref": "Art. 12-22",
+          "text": "Requests from the people concerned (access, erasure, objection) are handled",
+          "topics": []
+        },
+        {
+          "ref": "Art. 35",
+          "text": "Impact assessment for high-risk processing",
+          "topics": []
+        }
+      ]
+    },
+    {
+      "id": "kvkk",
+      "name": "KVKK (Turkey, Law No. 6698)",
+      "applies": "when personal data of people in Turkey is processed",
+      "source": "article numbers from general knowledge of the law; the official page could not be read when this map was written",
+      "clauses": [
+        {
+          "ref": "Art. 4",
+          "text": "General principles: limited to the purpose, kept only as long as needed",
+          "topics": [
+            "personal-data"
+          ]
+        },
+        {
+          "ref": "Art. 7",
+          "text": "Personal data is erased, destroyed or anonymised when the reason for processing ends",
+          "topics": [
+            "personal-data"
+          ]
+        },
+        {
+          "ref": "Art. 8-9",
+          "text": "Transfers to third parties and abroad are identified",
+          "topics": [
+            "third-party"
+          ]
+        },
+        {
+          "ref": "Art. 12",
+          "text": "Technical and administrative measures for data security",
+          "topics": [
+            "authentication",
+            "access-control",
+            "secrets",
+            "logging"
+          ]
+        },
+        {
+          "ref": "Art. 10",
+          "text": "People are informed when their data is collected",
+          "topics": []
+        },
+        {
+          "ref": "Art. 16",
+          "text": "Registration with the data controllers' registry (VERBIS), where required",
+          "topics": []
+        }
+      ]
+    },
+    {
+      "id": "cra",
+      "name": "Cyber Resilience Act (EU 2024/2847), Annex I",
+      "applies": "to products with digital elements placed on the EU market; a hosted service on its own is generally outside it. Reporting duties (Art. 14) apply from 11 September 2026, the rest from 11 December 2027",
+      "source": "clause list checked against a published copy of the adopted text on 2026-12-30",
+      "clauses": [
+        {
+          "ref": "I(2)(a)",
+          "text": "No known exploitable vulnerabilities when made available",
+          "topics": [
+            "dependencies"
+          ]
+        },
+        {
+          "ref": "I(2)(d)",
+          "text": "Protection against unauthorised access",
+          "topics": [
+            "authentication",
+            "access-control"
+          ]
+        },
+        {
+          "ref": "I(2)(e)",
+          "text": "Confidentiality of stored and transmitted data",
+          "topics": [
+            "secrets"
+          ]
+        },
+        {
+          "ref": "I(2)(f)",
+          "text": "Integrity of data, commands and configuration",
+          "topics": [
+            "input-handling",
+            "file-upload"
+          ]
+        },
+        {
+          "ref": "I(2)(g)",
+          "text": "Only necessary data is processed",
+          "topics": [
+            "personal-data"
+          ]
+        },
+        {
+          "ref": "I(2)(h)",
+          "text": "Essential functions stay available, including under denial-of-service",
+          "topics": [
+            "abuse"
+          ]
+        },
+        {
+          "ref": "I(2)(j)",
+          "text": "Attack surfaces are limited, including external interfaces",
+          "topics": [
+            "input-handling",
+            "file-upload",
+            "abuse"
+          ]
+        },
+        {
+          "ref": "I(2)(l)",
+          "text": "Security-relevant activity is recorded and monitored",
+          "topics": [
+            "logging"
+          ]
+        },
+        {
+          "ref": "I(2)(m)",
+          "text": "Users can permanently remove their data and settings",
+          "topics": [
+            "personal-data"
+          ]
+        },
+        {
+          "ref": "II(1)",
+          "text": "Components are identified and documented (software bill of materials)",
+          "topics": [
+            "dependencies"
+          ]
+        },
+        {
+          "ref": "II(2)",
+          "text": "Vulnerabilities are addressed without delay",
+          "topics": [
+            "dependencies"
+          ]
+        },
+        {
+          "ref": "I(2)(b)",
+          "text": "Secure-by-default configuration, with a reset to the original state",
+          "topics": []
+        },
+        {
+          "ref": "I(2)(c)",
+          "text": "Vulnerabilities can be fixed through security updates",
+          "topics": []
+        },
+        {
+          "ref": "I(2)(i)",
+          "text": "The product does not harm the availability of other devices or networks",
+          "topics": []
+        },
+        {
+          "ref": "I(2)(k)",
+          "text": "Exploitation mitigation limits the impact of an incident",
+          "topics": []
+        },
+        {
+          "ref": "II(3)",
+          "text": "Regular security testing and review",
+          "topics": []
+        },
+        {
+          "ref": "II(4)-(8)",
+          "text": "Disclosure policy, a contact for reports, and secure, free distribution of updates",
+          "topics": []
+        }
+      ]
+    },
+    {
+      "id": "nis2",
+      "name": "NIS2 Directive (EU 2022/2555), Art. 21(2)",
+      "applies": "to essential and important entities in the listed sectors, usually medium-sized and larger; smaller suppliers meet it through their customers' supply-chain requirements",
+      "source": "clause list checked against a published copy of the directive on 2026-12-30",
+      "clauses": [
+        {
+          "ref": "(b)",
+          "text": "Incident handling",
+          "topics": [
+            "logging"
+          ]
+        },
+        {
+          "ref": "(d)",
+          "text": "Supply chain security, including suppliers and service providers",
+          "topics": [
+            "third-party",
+            "dependencies"
+          ]
+        },
+        {
+          "ref": "(e)",
+          "text": "Security in development and maintenance, including vulnerability handling",
+          "topics": [
+            "input-handling",
+            "file-upload",
+            "dependencies"
+          ]
+        },
+        {
+          "ref": "(h)",
+          "text": "Cryptography and, where appropriate, encryption",
+          "topics": [
+            "secrets"
+          ]
+        },
+        {
+          "ref": "(i)",
+          "text": "Access control policies and asset management",
+          "topics": [
+            "access-control"
+          ]
+        },
+        {
+          "ref": "(j)",
+          "text": "Multi-factor authentication and secured communications, where appropriate",
+          "topics": [
+            "authentication"
+          ]
+        },
+        {
+          "ref": "(a)",
+          "text": "Policies on risk analysis and information system security",
+          "topics": []
+        },
+        {
+          "ref": "(c)",
+          "text": "Business continuity: backups, disaster recovery, crisis management",
+          "topics": []
+        },
+        {
+          "ref": "(f)",
+          "text": "Assessing whether the measures work",
+          "topics": []
+        },
+        {
+          "ref": "(g)",
+          "text": "Basic cyber hygiene and training",
+          "topics": []
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,592 @@
+{
+  "vocabulary": {
+    "person": "customers?|clients?|leads?|contacts?|users?|employees?|staff|members?|partners?|people|persons?|patients?|students?|subscribers?|visitors?|recipients?|suppliers?|managers?|technicians?|installers?|guests?|admins?|viewers?|teammates?|sales ?(?:people|persons?|reps?)|müşteri\\w*|kullanıcı\\w*|çalışan\\w*|kişi\\w*|personel\\w*|hasta\\w*|öğrenci\\w*|bayi\\w*",
+    "contact": "e-?mails?|phones?|mobile numbers?|contact (?:details?|info\\w*|data)|addresses|(?:home|postal|billing|delivery) address|birth ?\\w*|gps|personal details|id numbers?|telefon\\w*|e-?posta\\w*|adres\\w*|iletişim\\w*|kimlik\\w*",
+    "see": "see|view|open|access|read|edit|change|delete|download|export|create|approve|manage|use",
+    "cosmetic": "colou?rs?|rename|labels?|headings?|headers?|typos?|icons?|spacing|padding|margins?|align\\w*|fonts?|wording|tooltips?|dark mode|renk\\w*|reng\\w*|başlı\\w*|yazım|hizala\\w*|simge\\w*"
+  },
+  "topics": [
+    {
+      "id": "personal-data",
+      "title": "Personal data",
+      "keywords": [
+        "personal data",
+        "pii",
+        "gdpr",
+        "kvkk",
+        "email address",
+        "phone number",
+        "date of birth",
+        "birthday",
+        "national id",
+        "passport",
+        "user profile",
+        "customer record",
+        "signup",
+        "sign up",
+        "sign-up",
+        "registration",
+        "newsletter",
+        "contact form",
+        "tc kimlik",
+        "home address",
+        "student record",
+        "patient record",
+        "contact detail",
+        "personal detail"
+      ],
+      "patterns": [
+        "\\b{person}\\b.{0,80}\\b{contact}(?!\\w)",
+        "\\b{contact}(?!\\w).{0,80}\\b{person}\\b",
+        "\\b(?:e-?mail|text|sms|notify|write to)\\b.{0,20}\\b{person}\\b",
+        "\\b(?:export|download)\\w*\\b.{0,30}\\b{person}\\b",
+        "\\bbusiness cards?\\b|\\bkartvizit\\w*",
+        "\\bkişisel veri\\w*|\\bkayıt form\\w*",
+        "\\b(?:delete|erase|purge|anonymi[sz]e|forget)\\b.{0,20}\\b{person}\\b"
+      ],
+      "code": [
+        {
+          "path": "\\.(prisma|sql)$|(^|/)(models?|schema|entities)(/|\\.\\w+$)",
+          "added": "(?i)(?:^|[^a-z])\\w*(?:e_?mail|phone|telefon|first_?name|last_?name|full_?name|birth_?date|date_?of_?birth|home_?address|adres|passport|national_?id|tc_?kimlik|ssn|latitude|longitude)\\w*\\b",
+          "what": "a personal field in the data model"
+        }
+      ],
+      "practices": [
+        "Collect only the fields the feature needs; do not add 'nice to have' personal fields.",
+        "Decide where each personal field is stored and who can read it before writing queries.",
+        "Never write personal data to logs, error messages, analytics events or URLs."
+      ],
+      "questions": [
+        "Which personal data does this feature hold, and for what purpose?",
+        "Where is it stored, who is it shared with, and when is it deleted?"
+      ],
+      "detail_fields": [
+        "data",
+        "purpose",
+        "storage",
+        "shared_with",
+        "retention"
+      ],
+      "strict_question": "Which test or command proves this, and what is the failure case it covers?"
+    },
+    {
+      "id": "authentication",
+      "title": "Authentication and sessions",
+      "keywords": [
+        "login",
+        "log in",
+        "log-in",
+        "sign in",
+        "sign-in",
+        "signin",
+        "logout",
+        "password",
+        "jwt",
+        "oauth",
+        "sso",
+        "2fa",
+        "mfa",
+        "magic link",
+        "reset password",
+        "authentication",
+        "keycloak"
+      ],
+      "patterns": [
+        "\\bauth\\b",
+        "\\b(?:user|login|browser) sessions?\\b",
+        "\\bsessions?\\b.{0,25}\\b(?:expir\\w*|time ?outs?|tokens?|cookies?|revok\\w*|length|lifetime|last)\\b",
+        "\\b(?:giriş yap\\w*|kullanıcı giriş\\w*|oturum\\w*|şifre\\w*|parola\\w*)"
+      ],
+      "code": [
+        {
+          "added": "\\b(?:bcrypt|argon2|scrypt|pbkdf2)\\w*\\b|\\bjwt\\.(?:sign|verify|encode|decode)\\(|\\b(?:SignJWT|jwtVerify)\\b|\\b(?:Credentials|Keycloak|Google|GitHub|AzureAD)Provider\\(|\\b(?:hash|verify|check)_?[Pp]assword\\b",
+          "what": "password or token handling"
+        },
+        {
+          "added": "\\bcookies\\(\\)\\)?\\.set\\(|\\.cookies\\.set\\(|\\bres\\.cookie\\(|\\bset_cookie\\(|\\bhttp\\.SetCookie\\(",
+          "what": "a cookie being set"
+        }
+      ],
+      "practices": [
+        "Use the framework's or a maintained library's authentication; do not hand-roll password hashing or token signing.",
+        "Rate-limit login, signup and password reset; make reset tokens single-use and short-lived.",
+        "Keep session tokens out of URLs and localStorage where an httpOnly cookie will do."
+      ],
+      "questions": [
+        "How do users prove who they are, and what stops repeated guessing?",
+        "How long does a session last and how is it revoked?"
+      ],
+      "strict_question": "Which test or command proves this, and what is the failure case it covers?"
+    },
+    {
+      "id": "access-control",
+      "title": "Access control",
+      "keywords": [
+        "endpoint",
+        "api route",
+        "permission",
+        "authorization",
+        "authorisation",
+        "tenant",
+        "multi-tenant",
+        "row level security",
+        "rls",
+        "supabase",
+        "firebase",
+        "database table",
+        "new table",
+        "api endpoint",
+        "rest api"
+      ],
+      "patterns": [
+        "\\b(?:public|shared|shareable|external|anonymous|guest|signed)\\s+(?:\\w+\\s+){0,2}(?:links?|urls?|pages?|access)\\b",
+        "\\bwithout (?:a |an )?(?:log(?:ging)? ?in|sign(?:ing)? ?in|account)\\b",
+        "\\b(?:let|allow|only|prevent|stop|block|restrict)\\b.{0,40}\\b{person}\\b.{0,40}\\b{see}\\b",
+        "\\b{person}\\b.{0,30}\\b(?:can(?:not|'t)?|may|should(?:n't| not)?|must not)\\s+(?:only |not )?{see}\\b",
+        "\\bhide\\b.{0,50}\\bfrom\\b.{0,20}\\b{person}\\b",
+        "\\byetki\\w*|\\brol(?:ü|e|ler\\w*)?\\b.{0,20}\\b(?:ekle|oluştur|ver|değiştir|sil)\\w*|\\b(?:göremesin|görebilsin|erişemesin|erişebilsin)\\w*"
+      ],
+      "weak": [
+        "admin",
+        "role"
+      ],
+      "code": [
+        {
+          "path": "(^|/)(app/.*/route|pages/api/.*|api/.*)\\.[jt]sx?$",
+          "added": "\\bexport\\s+(?:default\\b|(?:async\\s+)?(?:function|const)\\s+(GET|POST|PUT|PATCH|DELETE)\\b)",
+          "fresh": true,
+          "what": "a new API route"
+        },
+        {
+          "path": "\\.[jt]sx?$",
+          "file": "^\\s*['\\\"]use server['\\\"]",
+          "added": "^\\s*export\\s+(?:async\\s+function\\s+|const\\s+(?=\\w+\\s*=\\s*async\\b))(\\w+)",
+          "fresh": true,
+          "what": "a new server action"
+        },
+        {
+          "added": "\\b(?:app|router|server|api|r|e|mux)\\.((?:get|post|put|patch|delete|GET|POST|PUT|PATCH|DELETE|HandleFunc|Handle)\\(\\s*['\\\"`]/[^'\\\"`]*)",
+          "fresh": true,
+          "what": "a new endpoint"
+        },
+        {
+          "path": "\\.py$",
+          "added": "^\\s*@\\w+\\.((?:get|post|put|patch|delete|route|api_route)\\(.*)",
+          "fresh": true,
+          "what": "a new endpoint"
+        },
+        {
+          "path": "\\.prisma$",
+          "added": "^model\\s+\\w+",
+          "what": "a new table"
+        },
+        {
+          "path": "\\.(sql|prisma|py|[jt]s)$",
+          "added": "(?i)\\bcreate\\s+table\\b|\\b(?:pg|mysql|sqlite)Table\\(",
+          "what": "a new table"
+        },
+        {
+          "added": "(?i)\\b(?:create|alter|drop)\\s+policy\\b|\\bdisable\\s+row\\s+level\\s+security\\b",
+          "what": "a changed database policy"
+        },
+        {
+          "path": "(^|/)(middleware|access|permissions?|authorization|policies|roles)\\.\\w+$",
+          "added": "\\S",
+          "what": "changed access rules"
+        }
+      ],
+      "practices": [
+        "Every new endpoint and table gets an explicit rule for who may read and who may write; the default is deny.",
+        "Check ownership on the server for every object fetched by id; never trust an id sent by the client.",
+        "Enforce access in the backend or database, not only by hiding things in the UI."
+      ],
+      "questions": [
+        "For each new endpoint or table: who may read it and who may write it?",
+        "What stops one customer from reading another customer's records?"
+      ],
+      "strict_question": "Which test or command proves this, and what is the failure case it covers?"
+    },
+    {
+      "id": "secrets",
+      "title": "Secrets and keys",
+      "keywords": [
+        "api key",
+        "apikey",
+        "credential",
+        ".env",
+        "env var",
+        "environment variable",
+        "private key",
+        "service account",
+        "webhook secret",
+        "connection string",
+        "access token",
+        "api token",
+        "client secret",
+        "signing secret"
+      ],
+      "patterns": [
+        "\\bsecrets?\\b(?! santa)",
+        "\\b(?:store|save|keep|show|display|print|log|add)\\b.{0,50}\\b(?:passwords?|passphrases?|pins?|puks?|tokens?)\\b",
+        "\\b(?:api|gizli|özel) anahtar\\w*"
+      ],
+      "code": [
+        {
+          "added": "(?:process\\.env\\.|process\\.env\\[['\\\"]|os\\.environ(?:\\.get\\(|\\[)\\s*['\\\"]|getenv\\(\\s*['\\\"]|Getenv\\(\\s*['\\\"])(\\w*(?:KEY|SECRET|TOKEN|PASSWORD|PASSPHRASE|CREDENTIALS)\\w*)",
+          "fresh": true,
+          "what": "a secret read from the environment"
+        },
+        {
+          "path": "(^|/)\\.env[^/]*$",
+          "added": "^#?\\s*(\\w*(?:KEY|SECRET|TOKEN|PASSWORD|PASSPHRASE)\\w*)=",
+          "fresh": true,
+          "what": "a new secret in the example settings"
+        }
+      ],
+      "practices": [
+        "Secrets come from the environment or a secret store; never commit them or put them in client-side code.",
+        "Give each key the narrowest scope that works; a browser must never hold a server-side key.",
+        "Add an example file with placeholder values and keep the real one out of version control."
+      ],
+      "questions": [
+        "Which secrets does this feature need, where do they live, and who can read them?",
+        "How is a leaked key rotated?"
+      ],
+      "strict_question": "Which test or command proves this, and what is the failure case it covers?"
+    },
+    {
+      "id": "input-handling",
+      "title": "Input handling",
+      "keywords": [
+        "rich text",
+        "url parameter",
+        "redirect",
+        "webhook",
+        "user input",
+        "search query",
+        "web form",
+        "form input"
+      ],
+      "patterns": [
+        "\\b(?:raw )?sql\\b(?!ite)",
+        "\\b(?:import|upload|parse|read)\\w*\\b.{0,30}\\b(?:csv|excel|xlsx|spreadsheets?|xml|json files?)\\b",
+        "\\b(?:free|user)[- ]text\\b|\\btext ?box\\b|\\bsql sorgu\\w*"
+      ],
+      "weak": [
+        "html",
+        "markdown",
+        "comment",
+        "template"
+      ],
+      "code": [
+        {
+          "added": "\\bdangerouslySetInnerHTML\\b|\\.innerHTML\\s*=|\\bv-html=|\\|\\s*safe\\b|\\bmark_safe\\(",
+          "what": "HTML written without escaping"
+        },
+        {
+          "added": "\\$(?:queryRaw|executeRaw)(?:Unsafe)?\\b|\\bsql\\.raw\\(|\\bPrisma\\.raw\\(|\\b(?:execute|query)\\(\\s*(?:f['\\\"]|`[^`]*\\$\\{|['\\\"][^'\\\"]*['\\\"]\\s*[+%])",
+          "what": "raw SQL"
+        },
+        {
+          "added": "['\\\"](?:node:)?child_process['\\\"]|\\bsubprocess\\.\\w+\\(|\\bos\\.system\\(|\\bshell\\s*=\\s*True\\b|\\bexec\\.Command\\(|(?<![\\w.])eval\\(",
+          "what": "a shell command or evaluated code"
+        },
+        {
+          "added": "\\bredirect\\(\\s*(?:req\\b|request\\b|params|searchParams|callbackUrl|next(?:Url)?\\b|url\\b)",
+          "what": "a redirect to a supplied address"
+        }
+      ],
+      "practices": [
+        "Validate every input on the server against an explicit schema; reject what does not match.",
+        "Use parameterised queries only; never build SQL or shell commands by joining strings.",
+        "Escape user content on output and never render user-supplied HTML unsanitised."
+      ],
+      "questions": [
+        "What user-controlled input reaches a database query, a shell, a template or a redirect?"
+      ],
+      "strict_question": "Which test or command proves this, and what is the failure case it covers?"
+    },
+    {
+      "id": "file-upload",
+      "title": "File uploads",
+      "keywords": [
+        "file upload",
+        "attachment",
+        "avatar",
+        "image upload",
+        "bucket",
+        "dosya yükle"
+      ],
+      "patterns": [
+        "\\bupload\\w*",
+        "\\bs3\\b",
+        "\\b(?:attach|add)\\w*\\b.{0,15}\\b(?:photos?|files?|documents?|images?)\\b",
+        "\\b(?:dosya|fotoğraf|belge|resim)\\w*\\b.{0,15}\\b(?:yükle|ekle)\\w*"
+      ],
+      "code": [
+        {
+          "added": "\\bPutObjectCommand\\b|\\b(?:multer|formidable|busboy)\\b|\\bUploadFile\\b|\\binstanceof\\s+(?:File|Blob)\\b|\\bput_object\\(|\\bupload_fileobj\\(|\\brequest\\.files\\b|\\bFormFile\\(|\\bcreatePresigned\\w+\\(",
+          "what": "a file being received or stored"
+        }
+      ],
+      "practices": [
+        "Limit file size and allow only the types the feature needs, checked on the server.",
+        "Store uploads outside the web root or in a private bucket; serve them through signed, expiring links.",
+        "Generate the stored file name yourself; never use the name the client sent as a path."
+      ],
+      "questions": [
+        "Who can upload, what is accepted, and who can download a stored file?"
+      ],
+      "strict_question": "Which test or command proves this, and what is the failure case it covers?"
+    },
+    {
+      "id": "third-party",
+      "title": "Third parties and data flows",
+      "keywords": [
+        "stripe",
+        "payment",
+        "checkout",
+        "sendgrid",
+        "mailgun",
+        "twilio",
+        "llm",
+        "third party",
+        "third-party",
+        "external api",
+        "sdk",
+        "webhook",
+        "google analytics",
+        "external service"
+      ],
+      "patterns": [
+        "\\banalytics (?:events?|sdk|script|provider|tool)\\b",
+        "\\b(?:user|event|conversion|pixel|behaviou?r) tracking\\b",
+        "\\bintegrat(?:e|ing|ion)\\s+(?:with|to|for)\\b",
+        "\\b(?:openai|anthropic|gemini|chatgpt|gpt-?\\d*)\\b",
+        "\\b(?:with|via|using|through|to|by)\\s+(?:claude|ollama)\\b",
+        "\\b(?:send|post|push|sync)\\b.{0,40}\\b(?:to|into) (?:slack|teams|notion|hubspot|google|whatsapp|telegram)\\b",
+        "\\b(?:e-?mail|text|sms)\\b.{0,20}\\b{person}\\b|\\bsend\\b.{0,40}\\b(?:e-?mails?|sms)\\b",
+        "\\bödeme (?:al|sistem|entegr)\\w*|\\bentegrasyon\\w*|\\be-?posta\\b.{0,15}\\b(?:gönder|at)\\w*"
+      ],
+      "code": [
+        {
+          "added": "\\b(?:fetch|axios(?:\\.\\w+)?|got(?:\\.\\w+)?|requests\\.\\w+|httpx\\.\\w+)\\(\\s*f?['\\\"`]https?://(?!localhost|127\\.|0\\.0\\.0\\.0)",
+          "what": "a call to an external service"
+        },
+        {
+          "added": "(?:\\bfrom\\s+|\\brequire\\(\\s*|\\bimport\\s+)['\\\"]?(openai|anthropic|@anthropic-ai/sdk|stripe|iyzipay|resend|nodemailer|twilio|sendgrid|@sendgrid/mail|@slack/[\\w-]+|@notionhq/client|@sentry/[\\w-]+|posthog-(?:js|node)|mixpanel|firebase[\\w/-]*|@google-cloud/[\\w-]+)\\b",
+          "what": "an external service's library"
+        }
+      ],
+      "practices": [
+        "Send a third party only the fields it needs; strip personal data that is not required.",
+        "Verify the signature of every incoming webhook before acting on it.",
+        "Never handle raw card numbers; use the payment provider's hosted fields or checkout."
+      ],
+      "questions": [
+        "Which external service receives data from this feature, and exactly which fields?",
+        "What happens if that service is down or returns something unexpected?"
+      ],
+      "strict_question": "Which test or command proves this, and what is the failure case it covers?"
+    },
+    {
+      "id": "logging",
+      "title": "Logging and errors",
+      "keywords": [
+        "logging",
+        "audit trail",
+        "error handling",
+        "sentry",
+        "stack trace"
+      ],
+      "patterns": [
+        "\\bkayıt tut\\w*|\\blog(?:a|la)\\w* kaydet\\w*|\\blog (?:every|each|all|when|who|failed)\\b"
+      ],
+      "weak": [
+        "audit"
+      ],
+      "code": [
+        {
+          "path": "(^|/)(audit|logger|logging)[\\w-]*\\.(ts|js|mjs|py|go|rb|java|cs)$",
+          "added": "\\S",
+          "what": "changed logging"
+        }
+      ],
+      "practices": [
+        "Record security-relevant events: logins, failed logins, permission changes, data exports.",
+        "Return generic error messages to users; keep stack traces and internals on the server.",
+        "Keep secrets, tokens and personal data out of log lines."
+      ],
+      "questions": [
+        "Which events are logged, where do logs go, and who can read them?"
+      ],
+      "strict_question": "Which test or command proves this, and what is the failure case it covers?"
+    },
+    {
+      "id": "dependencies",
+      "title": "Dependencies",
+      "keywords": [
+        "npm install",
+        "pip install",
+        "add package",
+        "dependency",
+        "package.json",
+        "requirements.txt",
+        "dependencies",
+        "npm package",
+        "pnpm add",
+        "npm i"
+      ],
+      "patterns": [
+        "\\b(?:npm|pip|python) paket\\w*|\\bpaket\\w*\\s+(?:kur|yükle)\\w*|\\b(?:install|upgrade|bump)\\b.{0,30}\\b(?:package|library|librar(?:y|ies))\\b"
+      ],
+      "code": [
+        {
+          "path": "(^|/)package\\.json$",
+          "added": "^\\s*\\\"((?!version\\\")[@\\w./-]+)\\\"\\s*:\\s*\\\"(?:[\\^~>=<]*\\d+[\\w.\\-+]*|latest|\\*|workspace:[^\\\"]*|npm:[^\\\"]*|git[^\\\"]*|file:[^\\\"]*)\\\"",
+          "fresh": true,
+          "what": "a new package"
+        },
+        {
+          "path": "(^|/)requirements[^/]*\\.txt$",
+          "added": "^\\s*([A-Za-z0-9_.-]+)",
+          "fresh": true,
+          "what": "a new package"
+        },
+        {
+          "path": "(^|/)go\\.mod$",
+          "added": "^\\s*(?:require\\s+)?([\\w.\\-/]+\\.[\\w.\\-/]+)\\s+v\\d",
+          "fresh": true,
+          "what": "a new package"
+        }
+      ],
+      "practices": [
+        "Prefer a well-maintained package with recent releases; check the exact name to avoid look-alike packages.",
+        "Pin versions through a lockfile and commit it.",
+        "Do not add a dependency for something a few lines of code can do."
+      ],
+      "questions": [
+        "Why is this dependency needed, and who maintains it?"
+      ],
+      "strict_question": "Which test or command proves this, and what is the failure case it covers?"
+    },
+    {
+      "id": "abuse",
+      "title": "Abuse and rate limiting",
+      "keywords": [
+        "rate limit",
+        "rate limiting",
+        "rate-limit",
+        "throttle",
+        "brute force",
+        "spam",
+        "captcha",
+        "public endpoint",
+        "public api",
+        "signup",
+        "sign up",
+        "sign-up",
+        "contact form",
+        "password reset",
+        "otp",
+        "sms"
+      ],
+      "patterns": [
+        "\\bbots?\\b(?! token)",
+        "\\bhız sınır\\w*",
+        "\\b(?:public|shareable|anonymous)\\s+(?:\\w+\\s+){0,2}(?:links?|urls?|pages?|forms?)\\b",
+        "\\bwithout (?:a |an )?(?:log(?:ging)? ?in|sign(?:ing)? ?in|account)\\b"
+      ],
+      "code": [
+        {
+          "path": "\\.[jt]sx?$|\\.py$",
+          "added": "\\b(?:sendMail|send_mail|sendEmail|send_email|sendSms|send_sms|messages\\.create|chat\\.completions\\.create|emails\\.send)\\(",
+          "what": "a call that costs money or sends a message"
+        }
+      ],
+      "practices": [
+        "Rate-limit every public endpoint that writes data, sends a message or checks a credential.",
+        "Cap request body size and reject oversized or malformed requests early.",
+        "Make repeated attempts expensive: back off, lock out or require a challenge after failures."
+      ],
+      "questions": [
+        "What stops someone from calling this endpoint thousands of times, and what would that cost you?"
+      ],
+      "strict_question": "Which test or command proves this, and what is the failure case it covers?"
+    }
+  ],
+  "questionnaire": [
+    {
+      "q": "What personal data do you process, and for what purpose?",
+      "topics": [
+        "personal-data"
+      ]
+    },
+    {
+      "q": "Where is customer data stored, and how long is it retained?",
+      "topics": [
+        "personal-data"
+      ]
+    },
+    {
+      "q": "Which sub-processors or third parties receive customer data?",
+      "topics": [
+        "third-party"
+      ]
+    },
+    {
+      "q": "How are users authenticated? Is multi-factor authentication supported?",
+      "topics": [
+        "authentication"
+      ]
+    },
+    {
+      "q": "How is access to customer data restricted between customers and between roles?",
+      "topics": [
+        "access-control"
+      ]
+    },
+    {
+      "q": "How do you protect public endpoints against abuse, brute force and automated traffic?",
+      "topics": [
+        "abuse"
+      ]
+    },
+    {
+      "q": "How are secrets, API keys and credentials managed and rotated?",
+      "topics": [
+        "secrets"
+      ]
+    },
+    {
+      "q": "How do you protect against injection and cross-site scripting?",
+      "topics": [
+        "input-handling"
+      ]
+    },
+    {
+      "q": "How are uploaded files validated, stored and served?",
+      "topics": [
+        "file-upload"
+      ]
+    },
+    {
+      "q": "Which security events are logged, and who can access the logs?",
+      "topics": [
+        "logging"
+      ]
+    },
+    {
+      "q": "How do you manage third-party software components and their vulnerabilities?",
+      "topics": [
+        "dependencies"
+      ]
+    },
+    {
+      "q": "Do you follow a secure development process, and how are security decisions recorded?",
+      "topics": [
+        "*"
+      ]
+    }
+  ]
+}

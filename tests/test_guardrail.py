@@ -1,0 +1,408 @@
+"""Regression tests for the Python side. Run: python3 -m unittest discover -s tests"""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SCRIPTS = os.path.join(ROOT, "scripts")
+sys.path.insert(0, SCRIPTS)
+import checks  # noqa: E402
+import code_triggers  # noqa: E402
+import common  # noqa: E402
+import project_profile  # noqa: E402
+
+CONFIG = common.load_topics()
+
+
+def topics_for(prompt):
+    return [t["id"] for t in common.match_topics(prompt, CONFIG["topics"], CONFIG["vocabulary"])]
+
+
+class Project(unittest.TestCase):
+    """A temporary git project, with the hooks run the way Claude Code runs them."""
+
+    def setUp(self):
+        self._dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self._dir.cleanup)
+        base = os.path.realpath(self._dir.name)
+        self.project = os.path.join(base, "app")
+        self.env = dict(os.environ, TMPDIR=os.path.join(base, "tmp"), PYTHONDONTWRITEBYTECODE="1",
+                        GIT_CONFIG_GLOBAL=os.devnull)
+        self.env.pop("CLAUDE_PROJECT_DIR", None)
+        os.makedirs(self.env["TMPDIR"])
+        self.write("package.json", "{}")
+        self.write("src/lib/a.js", "export const a = 1\n")
+        self.git("init", "-q")
+        self.commit()
+
+    def write(self, rel, text):
+        path = os.path.join(self.project, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        return path
+
+    def git(self, *args):
+        subprocess.run(["git", "-C", self.project, "-c", "user.name=t", "-c", "user.email=t@t.test"] + list(args),
+                       check=True, capture_output=True, env=self.env)
+
+    def commit(self):
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "x")
+
+    def hook(self, name, session="s", cwd=None, **data):
+        data.update(session_id=session, cwd=cwd or self.project)
+        out = subprocess.run([sys.executable, os.path.join(SCRIPTS, name)], input=json.dumps(data),
+                             capture_output=True, text=True, env=self.env)
+        self.assertEqual("", out.stderr)
+        return out.stdout
+
+    def prompt(self, text, **kw):
+        return self.hook("prompt_hook.py", prompt=text, **kw)
+
+    def bash(self, **kw):
+        return self.hook("post_edit_hook.py", tool_name="Bash", tool_input={"command": "x"}, **kw)
+
+    def edit(self, rel, **kw):
+        return self.hook("post_edit_hook.py", tool_name="Edit",
+                         tool_input={"file_path": os.path.join(self.project, rel)}, **kw)
+
+    def ledger(self, *args):
+        return subprocess.run([sys.executable, os.path.join(SCRIPTS, "ledger.py"), args[0], "--project", self.project]
+                              + list(args[1:]), capture_output=True, text=True, env=self.env)
+
+    def add(self, *extra):
+        return self.ledger("add", "--topic", "access-control", "--subject", "s", "--decision", "d", *extra)
+
+    def age_ledger(self):
+        path = common.ledger_path(self.project)
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        for e in data["entries"]:
+            e["date"] = "2020-01-01T00:00:00Z"
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+
+
+class Domain(Project):
+    def domain(self):
+        return project_profile.scan_facts(self.project)[0]["domain"]
+
+    def test_debugging_and_git_words_are_not_a_domain(self):
+        for i in range(5):
+            self.write("src/f%d.js" % i, "// hard to diagnose; remote diagnostics; git checkout\nconst sku = 1\n")
+        self.assertEqual("general", self.domain())
+
+    def test_one_word_repeated_is_not_a_domain(self):
+        for i in range(5):
+            self.write("src/f%d.js" % i, "// be patient\n")
+        self.assertEqual("general", self.domain())
+
+    def test_the_data_model_is_enough(self):
+        for text in ("create table visits (patient_id int);", "model X { patientId Int }"):
+            self.write("db/schema.sql", text)
+            self.assertEqual("health", self.domain())
+
+    def test_two_terms_across_three_files(self):
+        for i, word in enumerate(["patientId", "clinic", "patient"]):
+            self.write("src/f%d.js" % i, word)
+        self.assertEqual("health", self.domain())
+
+
+class Triggers(unittest.TestCase):
+    def check(self, expected):
+        wrong = []
+        for prompt, topic in expected:
+            got = topics_for(prompt)
+            if (topic is None and got) or (topic and topic not in got):
+                wrong.append((prompt, topic, got))
+        self.assertEqual([], wrong)
+
+    def test_requests_that_must_trigger(self):
+        self.check([
+            ("Add an API endpoint that returns one customer's contact details as JSON", "personal-data"),
+            ("Add an API endpoint that returns one customer's contact details as JSON", "access-control"),
+            ("Add a page where a customer can open a public link and download their quote PDF", "access-control"),
+            ("Add a phone column to the leads list and let me export it to Excel", "personal-data"),
+            ("Let sales people upload a photo of a business card and read it with Claude", "third-party"),
+            ("Let partners see the irsaliye of their own customers", "access-control"),
+            ("Send the customer an email when a maintenance task is closed", "personal-data"),
+            ("Store the SIM card PIN and APN password on the sensor page", "secrets"),
+            ("Müşteri listesine telefon alanı ekle", "personal-data"),
+            ("Müşterilere irsaliye PDF'ini e-posta ile gönder", "personal-data"),
+            ("Kullanıcılara yeni bir rol ekle, fiyatları göremesinler", "access-control"),
+            ("Hide prices from partners", "access-control"),
+            ("Members of no-commercial should not see quote totals", "access-control"),
+            ("Add a delete button to devices that only managers can use", "access-control"),
+            ("Delete a lead permanently, including photos", "personal-data"),
+            ("Save the installer's GPS position with each process log", "personal-data"),
+            ("Push new leads into HubSpot every night", "third-party"),
+            ("Make sessions expire after a day", "authentication"),
+        ])
+
+    def test_requests_that_must_not(self):
+        self.check([(p, None) for p in [
+            "Change the colour of the comment button", "Fix the session timeline label on the dashboard",
+            "Rename the quote template heading", "Add an analytics chart for devices sold per month",
+            "Sort the customer list by city", "Müşteri listesini şehre göre sırala",
+            "Fix the integration tests", "Add a filter by status to the sensor table",
+            "Show only active customers", "Make the batch table scroll on mobile", "Speed up the dashboard query",
+            "Show the network of devices at customers in Analytics", "Link quotes and deals from either side",
+            "Move the paket adedi column to the left", "Stok giriş tarihini göster",
+        ]])
+
+
+class Secrets(unittest.TestCase):
+    VALUE = "Zk29qpLmv8" + "RtQw71"
+
+    def test_found(self):
+        v = self.VALUE
+        for line in ['DATABASE_URL="postgresql://ops:%s@db.internal/ops"' % v, "KEYCLOAK_CLIENT_SECRET=" + v,
+                     'const KEYCLOAK_CLIENT_SECRET = "%s"' % v, 'const t = "ntn_%s"' % ("A1b2" * 11),
+                     'secretAccessKey: "%s"' % v, 'clientSecret: "%s"' % v, 'password: "%s"' % v,
+                     "  DB_PASSWORD: " + v, 'const apiKey: string = "%s"' % v, '"db_password": "%s"' % v]:
+            self.assertTrue(checks.scan_text(line), line)
+
+    def test_not_a_secret(self):
+        for line in ['const token = process.env.NOTION_TOKEN', "NEXTAUTH_SECRET=your-secret-goes-here",
+                     'DATABASE_URL="postgresql://postgres:postgres@localhost/ops"', 'url: "postgres://${USER}:${PASS}@h/db"',
+                     'const cookieToken = "next-auth.session-token"', 'tokenUrl: "https://auth.example.com/token"',
+                     'password: "Enter your password"', "KEYCLOAK_CLIENT_SECRET=", 'resetPassword: "resetPasswordForm"',
+                     "SECRET=$(openssl rand -hex 32)", 'sortKey: "createdAtDescending1"']:
+            self.assertEqual([], checks.scan_text(line), line)
+
+
+class SecretFiles(Project):
+    def test_committable_hidden_files_are_scanned_and_ignored_ones_are_not(self):
+        self.write(".gitignore", ".env.local\n")
+        self.write(".env.local", "API_KEY=" + Secrets.VALUE)
+        self.write(".env.production", "API_KEY=" + Secrets.VALUE)
+        self.write("src/security/keys.js", 'const apiKey = "%s"' % Secrets.VALUE)
+        found = sorted(f["file"] for f in checks.scan_project(self.project)["findings"])
+        self.assertEqual([".env.production", "src/security/keys.js"], found)
+
+
+class ShellEdits(Project):
+    def test_a_file_written_by_a_command_counts_and_is_scanned(self):
+        self.prompt("Add an api endpoint")
+        self.write("src/new.js", 'const apiKey = "%s"\n' % Secrets.VALUE)
+        said = self.bash()
+        self.assertIn("Possible hardcoded secret", said)
+        self.assertNotIn(Secrets.VALUE, said)
+        self.assertEqual("", self.bash(), "the same finding is reported once")
+        self.assertIn("access-control", self.hook("stop_hook.py"))
+
+    def test_committed_work_counts(self):
+        self.prompt("Add an api endpoint")
+        self.write("src/new.js", "x")
+        self.commit()
+        self.assertIn("access-control", self.hook("stop_hook.py"))
+
+    def test_the_users_earlier_uncommitted_work_does_not_count(self):
+        self.write("src/mine.js", 'const apiKey = "%s"\n' % Secrets.VALUE)
+        self.prompt("Explain the api endpoint")
+        self.assertEqual("", self.bash())
+        self.assertEqual("", self.hook("stop_hook.py"))
+
+    def test_a_shell_edit_after_a_slash_command_counts(self):
+        self.prompt("/something")
+        self.write("src/new.js", "x")
+        self.prompt("Add an api endpoint")
+        self.assertIn("access-control", self.hook("stop_hook.py"))
+
+
+ACTION = "'use server'\nexport async function removeThing(id) {\n  return id\n}\n"
+
+
+class CodeRules(unittest.TestCase):
+    def found(self, rel, added, removed="", text=None):
+        changes = {rel: (added.split("\n"), removed.split("\n"))}
+        return [t["id"] for t, _ in code_triggers.detect(CONFIG["topics"], changes, lambda _: text or added)]
+
+    def test_found(self):
+        for topic, rel, added in [
+            ("access-control", "src/app/api/x/[id]/route.ts", "export async function GET() {"),
+            ("access-control", "src/app/actions/x.ts", ACTION),
+            ("access-control", "server.js", "app.post('/orders', save)"),
+            ("access-control", "api.py", '@router.get("/orders")'),
+            ("access-control", "prisma/schema.prisma", "model Order {"),
+            ("access-control", "src/lib/access.ts", "  '/api/customers',"),
+            ("personal-data", "prisma/schema.prisma", "  createdByEmail String"),
+            ("personal-data", "db/001.sql", 'ALTER TABLE "Lead" ADD COLUMN "phone" TEXT;'),
+            ("authentication", "src/lib/a.ts", "const h = await bcrypt.hash(p, 10)"),
+            ("secrets", "src/lib/a.ts", "const k = process.env.MOUSER_API_KEY"),
+            ("secrets", ".env.local.example", "# FARNELL_API_KEY="),
+            ("input-handling", "src/a.tsx", "<div dangerouslySetInnerHTML={{ __html: x }} />"),
+            ("input-handling", "src/a.ts", "await prisma.$queryRawUnsafe(q)"),
+            ("file-upload", "src/a.ts", "await s3.send(new PutObjectCommand(x))"),
+            ("third-party", "src/a.ts", "await fetch(`https://api.mouser.com/v1`)"),
+            ("dependencies", "package.json", '    "left-pad": "^1.3.0",'),
+            ("dependencies", "requirements.txt", "requests==2.0"),
+        ]:
+            self.assertIn(topic, self.found(rel, added), (rel, added))
+
+    def test_ignored(self):
+        for rel, added, removed in [
+            ("tests/app/x.test.ts", "app.post('/orders', save)", ""),
+            ("docs/api.md", "app.post('/orders', save)", ""),
+            ("src/a.ts", "// app.post('/orders', save)", ""),
+            ("src/a.tsx", "export async function load() {", ""),
+            ("src/a.ts", "const m = pattern.exec(text)", ""),
+            ("src/a.ts", "fetch('http://localhost:3000/x')", ""),
+            ("package.json", '  "version": "0.35.0",', '  "version": "0.34.2",'),
+            ("package.json", '    "next": "15.5.29",', '    "next": "15.5.20",'),
+            ("src/app/api/x/route.ts", "export async function GET(req: Request) {", "export async function GET() {"),
+            ("src/lib/a.ts", "const k = process.env.A_KEY ?? ''", "const k = process.env.A_KEY"),
+        ]:
+            self.assertEqual([], self.found(rel, added, removed), (rel, added))
+
+
+class CodeTriggers(Project):
+    QUIET = "Make it possible to drop an item"
+
+    def context(self, said):
+        return json.loads(said)["hookSpecificOutput"]["additionalContext"] if said else ""
+
+    def test_new_code_raises_the_topic_the_request_did_not(self):
+        self.assertEqual([], topics_for(self.QUIET))
+        self.prompt(self.QUIET)
+        self.write("src/actions.js", ACTION)
+        said = self.context(self.edit("src/actions.js"))
+        self.assertIn("a new server action in src/actions.js", said)
+        self.assertIn("ledger.py", said)
+        self.assertEqual("", self.edit("src/actions.js"), "raised once")
+        self.assertIn("access-control (a new server action in src/actions.js)", self.hook("stop_hook.py"))
+
+    def test_shell_edits_raise_it_too(self):
+        self.prompt(self.QUIET)
+        self.write("src/actions.js", ACTION)
+        self.assertIn("Access control", self.context(self.bash()))
+
+    def test_touching_a_file_that_already_has_an_endpoint_does_not(self):
+        self.write("src/actions.js", ACTION)
+        self.commit()
+        self.prompt(self.QUIET)
+        self.write("src/actions.js", ACTION.replace("return id", "return id + 1"))
+        self.assertEqual("", self.edit("src/actions.js"))
+
+    def test_the_users_own_uncommitted_endpoint_does_not(self):
+        self.write("src/actions.js", ACTION)
+        self.prompt(self.QUIET)
+        self.write("src/actions.js", ACTION.replace("return id", "return id + 1"))
+        self.assertEqual("", self.edit("src/actions.js"))
+
+    def test_a_topic_the_request_raised_is_not_repeated(self):
+        self.prompt("Add an api endpoint")
+        self.write("src/actions.js", ACTION)
+        self.assertEqual("", self.edit("src/actions.js"))
+
+    def test_a_secret_and_a_topic_in_one_edit_are_both_reported(self):
+        self.prompt(self.QUIET)
+        self.write("src/actions.js", ACTION + 'const apiKey = "%s"\n' % Secrets.VALUE)
+        said = self.edit("src/actions.js")
+        self.assertIn("server action", self.context(said))
+        self.assertEqual("block", json.loads(said)["decision"])
+
+    def test_work_outside_the_project_needs_no_decision_here(self):
+        self.prompt("Add an api endpoint")
+        other = self.write("../elsewhere/actions.js", ACTION)
+        self.assertEqual("", self.hook("post_edit_hook.py", tool_name="Write", tool_input={"file_path": other}))
+        self.assertEqual("", self.hook("stop_hook.py"))
+
+    def test_without_git_the_edit_itself_is_read(self):
+        subprocess.run(["rm", "-rf", os.path.join(self.project, ".git")], check=True)
+        self.prompt(self.QUIET)
+        path = self.write("src/actions.js", ACTION)
+        said = self.hook("post_edit_hook.py", tool_name="Write", tool_input={"file_path": path, "content": ACTION})
+        self.assertIn("server action", self.context(said))
+
+
+class StopHook(Project):
+    def build(self, session):
+        self.prompt("Add an api endpoint", session=session)
+        self.write("src/%s.js" % session, "x")
+        self.edit("src/%s.js" % session, session=session)
+
+    def test_an_old_not_applicable_does_not_answer_for_a_new_change(self):
+        self.ledger("skip", "--topic", "access-control", "--reason", "static page")
+        self.age_ledger()
+        self.assertIn("decide again", self.prompt("Add an api endpoint", session="b"))
+        self.write("src/b.js", "x")
+        self.assertIn("no decision is recorded for: access-control", self.hook("stop_hook.py", session="b"))
+
+    def test_an_old_decision_is_reviewed_once_when_strict(self):
+        self.write("Dockerfile", "FROM scratch")  # deployed, so not lowered as a prototype
+        self.write("db/schema.sql", "create table t (email text);")
+        self.add()
+        self.age_ledger()
+        self.build("b")
+        self.assertIn("only decisions from before this session", self.hook("stop_hook.py", session="b"))
+        self.assertEqual("", self.hook("stop_hook.py", session="b"))
+
+    def test_an_old_decision_stands_when_not_strict(self):
+        self.write("src/db.sql", "create table t (n int);")
+        self.add()
+        self.age_ledger()
+        self.build("b")
+        self.assertEqual("", self.hook("stop_hook.py", session="b"))
+
+    def test_one_proven_decision_does_not_cover_an_unproven_one(self):
+        self.write("Dockerfile", "FROM scratch")  # deployed, so not lowered as a prototype
+        self.write("db/schema.sql", "create table t (email text);")
+        self.build("a")
+        self.assertEqual(0, self.add("--status", "verified", "--run", "git --version").returncode)
+        self.add()
+        self.assertIn("not proven: access-control", self.hook("stop_hook.py", session="a"))
+
+
+class Verified(Project):
+    def entries(self):
+        return common.load_ledger(self.project)["entries"]
+
+    def test_words_are_not_proof(self):
+        self.assertNotEqual(0, self.add("--status", "verified", "--check", "trust me").returncode)
+        self.assertEqual([], self.entries())
+
+    def test_a_failing_or_empty_check_records_nothing(self):
+        for command in ("git no-such-command", "true", "echo ok", "git --version | tail", "bash -c 'x || true'",
+                        "no-such-program"):
+            self.assertNotEqual(0, self.add("--status", "verified", "--run", command).returncode, command)
+        self.assertEqual([], self.entries())
+
+    def test_a_passing_check_is_stored(self):
+        self.assertEqual(0, self.add("--status", "verified", "--run", "git --version").returncode)
+        self.assertEqual("git --version", self.entries()[0]["run"]["command"])
+
+    def test_the_pack_does_not_call_an_unrun_check_verified(self):
+        self.add()
+        ledger = common.load_ledger(self.project)
+        ledger["entries"][0].update(status="verified", check="npm test passed")
+        common.save_ledger(self.project, ledger)
+        out = subprocess.run([sys.executable, os.path.join(SCRIPTS, "build_pack.py"), "--project", self.project],
+                             capture_output=True, text=True, env=self.env)
+        self.assertIn("0 verified, 1 reported as verified", out.stdout, out.stderr)
+
+
+class Root(Project):
+    def test_a_subfolder_uses_the_repository_root(self):
+        sub = os.path.join(self.project, "src", "lib")
+        self.prompt("hello", cwd=sub)
+        self.assertTrue(os.path.exists(os.path.join(self.project, "security", "profile.json")))
+        self.assertFalse(os.path.exists(os.path.join(sub, "security")))
+
+    def test_an_untracked_project_inside_another_repository_is_its_own(self):
+        self.write("tools/other/package.json", "{}")
+        self.write("tools/other/src/a.js", "x")
+        inner = os.path.join(self.project, "tools", "other")
+        self.assertEqual(inner, common.project_root(os.path.join(inner, "src")))
+
+    def test_a_new_folder_belongs_to_the_project(self):
+        self.write("src/new/b.js", "x")
+        self.assertEqual(self.project, common.project_root(os.path.join(self.project, "src", "new")))
+
+
+if __name__ == "__main__":
+    unittest.main()
