@@ -287,6 +287,7 @@ export const register: Register = on => {
         ) : (
           <Text color="success">no open questions</Text>
         )}
+        <Text dimColor>·</Text>
         <Text dimColor>
           {count(entries, 'verified')} verified · {count(entries, 'self-attested')} stated
           {strict > 0 ? ` · ${strict} strict` : ''}
@@ -512,7 +513,7 @@ export const register: Register = on => {
               <Box flexDirection="column" borderStyle="round" borderColor="warning" borderDimColor paddingX={1}>
                 <Text weight="medium">{entry.subject}</Text>
                 <Text dimColor {...small}>{clip(entry.decision, 150)}</Text>
-                <Text dimColor {...small}>{titleOf(entry.topic)} · {entry.id}</Text>
+                <Text dimColor {...small}>{titleOf(entry.topic)}  ·  {entry.id}</Text>
                 <Box flexDirection="row" justifyContent="flex-end" marginTop={rich ? 'xs' : 0}>
                   <Box flexDirection="row" gap={1}>
                     <Button key={`accept-${entry.id}`} onPress={acceptRisk(entry)}>

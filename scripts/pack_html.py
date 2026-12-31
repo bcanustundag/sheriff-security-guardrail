@@ -37,7 +37,10 @@ p{margin:6px 0}.soft{color:var(--soft)}.small{font-size:13px}
 .tag.o{background:var(--opbg);color:var(--op)}.tag.n{background:var(--line);color:var(--soft)}
 .topic{display:grid;grid-template-columns:minmax(0,230px) 1fr 28px;gap:12px;align-items:center;margin:7px 0;font-size:14px}
 .dec{border-top:1px solid var(--line);padding:10px 0}.dec:first-child{border-top:0}
-.dec .head{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+.dec .head{display:flex;justify-content:space-between;gap:20px;align-items:baseline}
+.dec .head>span{white-space:nowrap}.tag+.ref,.tag+.soft{margin-left:10px}
+.ref{font-variant-numeric:tabular-nums;letter-spacing:.02em;white-space:nowrap}.ref .dot{margin:0 7px;opacity:.6}
+.num,.stat b,td.n{font-variant-numeric:tabular-nums}
 table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:6px 8px;border-top:1px solid var(--line);vertical-align:top}
 th{color:var(--soft);font-weight:600;border-top:0}code{font-size:12px}
 @media print{body{background:#fff}main{max-width:none;padding:0}.card,.tile{break-inside:avoid}h2{break-after:avoid}}
@@ -132,7 +135,7 @@ def render(ctx, customer=False):
         if open_items:
             add('<div class="card">')
             for e in open_items:
-                add('<div class="dec"><div class="head"><b>%s</b><span class="soft small">%s · %s</span></div>'
+                add('<div class="dec"><div class="head"><b>%s</b><span class="soft small ref">%s<span class="dot">·</span>%s</span></div>'
                     '<p>%s</p></div>' % (esc(e["subject"]), esc(titles.get(e["topic"], e["topic"])), esc(e["id"]),
                                          esc(e["decision"])))
             add('</div>')
@@ -146,7 +149,7 @@ def render(ctx, customer=False):
             continue
         add('<h3>%s</h3><div class="card">' % esc(t["title"]))
         for e in mine:
-            add('<div class="dec"><div class="head"><b>%s</b><span>%s <span class="soft small">%s · %s</span></span></div>'
+            add('<div class="dec"><div class="head"><b>%s</b><span>%s<span class="soft small ref">%s<span class="dot">·</span>%s</span></span></div>'
                 '<p>%s</p>' % (esc(e["subject"]), tag(status_of(e)), esc(e["id"]), esc(e["date"][:10]), esc(e["decision"])))
             if e.get("run"):
                 add('<p class="soft small">Check: %s. Ran <code>%s</code> on %s: passed.</p>'
@@ -204,7 +207,7 @@ def render(ctx, customer=False):
         add('<div class="card"><b>%d. %s</b>' % (i, esc(item["q"])))
         if decided:
             for e in decided:
-                add('<p>%s %s <span class="soft small">%s</span></p>' % (esc(e["decision"]), tag(status_of(e)), esc(e["id"])))
+                add('<p>%s %s<span class="soft small ref">%s</span></p>' % (esc(e["decision"]), tag(status_of(e)), esc(e["id"])))
         else:
             add('<p class="soft">No answer recorded yet.</p>')
         if undecided:
@@ -224,7 +227,7 @@ def render(ctx, customer=False):
                 add('<p class="soft">To be answered by hand: this tool has no topic for this clause.</p>')
             elif decided:
                 for e in decided:
-                    add('<p>%s %s <span class="soft small">%s</span></p>' % (esc(e["decision"]), tag(status_of(e)), esc(e["id"])))
+                    add('<p>%s %s<span class="soft small ref">%s</span></p>' % (esc(e["decision"]), tag(status_of(e)), esc(e["id"])))
             else:
                 add('<p class="soft">No answer recorded yet.</p>')
             if undecided:
