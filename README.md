@@ -6,6 +6,20 @@ Sheriff is a Claude Code plugin that keeps watch over security and privacy while
 It also writes down the decisions you make along the way and turns them into an evidence pack you can
 hand to a customer.
 
+## Install
+
+In Claude Code:
+
+```
+/plugin install sheriff-security-guardrail --marketplace bcanustundag/sheriff-security-guardrail
+```
+
+Sheriff needs Python 3.9 or later, available as `python3`. Then ask for something like "add a signup form
+that stores email and phone", and afterwards run `/sheriff-security-guardrail:evidence-pack`.
+
+Sheriff runs scripts on your machine and may contact your package registry to check your
+dependencies. Read [what it runs, sends and stores](#what-sheriff-runs-sends-and-stores) before you install it.
+
 ## Why this exists
 
 An LLM writes code faster than anyone can review it. In one afternoon it can add an endpoint, a table
@@ -85,7 +99,7 @@ python3 scripts/project_profile.py show --project /path/to/project
 | A password written in a sentence, an API key or token, a private key, a database URL with a password, a payment card number, a Turkish national ID number, an IBAN | The prompt is stopped. The message names the kind of value, never the value. Sending it again with the words `guardrail: allow` lets it through, for fake and test values. |
 | An email address or a phone number | The prompt is sent. You are told, and Claude is told to keep the value out of code, logs, commits and the ledger. |
 | Reading `.env`, a private key, a credentials file, also through `cat`, `head`, `grep` and the like | Refused. Claude is pointed to the example file, or to `read_guard.py names FILE`, which lists the variable names without their values. |
-| A command that dumps the environment or a stored token: `printenv`, a bare `env`, `export -p`, `echo $API_KEY`, `gh auth token`, `docker compose config` | Refused before it runs. Claude is pointed to `read_guard.py envnames`, which lists the variable names without their values. `env NAME=value command` and `set -e` run as usual. |
+| A command that dumps the environment or a stored token: `printenv`, a bare `env`, `export -p`, an `echo` of a variable named like a key or token, `gh auth token`, `docker compose config` | Refused before it runs. Claude is pointed to `read_guard.py envnames`, which lists the variable names without their values. `env NAME=value command` and `set -e` run as usual. |
 | Any other command whose output holds a key, a token, a password or a connection string with a password | The command runs, and each such line is replaced by a note naming the kind of value before Claude reads the output. The other lines are untouched. |
 
 After a refused read the band offers **Allow once** and **Always allow**. "Always" is stored as
@@ -160,23 +174,81 @@ Every entry carries one of four labels: verified (the ledger ran the check given
 passed), self-attested, open, or not applicable. Verified entries recorded before 0.3.0 have no stored run
 and are shown as "reported as verified". The pack is a self-assessment. Nobody has audited or certified it.
 
-## Install
+## What Sheriff runs, sends and stores
 
-In Claude Code:
+Sheriff has no server, account or telemetry. Nothing goes to the author.
 
-```
-/plugin install sheriff-security-guardrail --marketplace bcanustundag/sheriff-security-guardrail
-```
+### What it runs
 
-Or run it from a clone without installing:
+Everything Sheriff starts is a script in this repository, run with `python3`, or one of the programs below.
+
+| When | What runs |
+|---|---|
+| You send a prompt | `prompt_hook.py` checks it for secrets, scans the project once per session and picks the topics that match |
+| Claude is about to use Read or Bash | `read_guard.py` decides whether the call would show a secret |
+| Claude has used Edit, Write, NotebookEdit or Bash | `post_edit_hook.py` scans the changed files and cleans the command's output |
+| Claude is about to end its turn | `stop_hook.py` looks for topics that have no decision |
+| A session starts, and after each prompt, Read or Bash call | The panel's code (`hooks/register.tsx`) reads the ledger and profile again. It runs `guard_events.py list`, and at the start of a session `common.py root` |
+| You press a button | Allow once, Always allow, Cancel, Block again and Dismiss run `guard_events.py`. Accept risk runs `ledger.py resolve`. Build evidence pack runs `build_pack.py` |
+
+Those scripts start these other programs:
+
+- `git`, to find the project root and see what changed. Sheriff never commits, pushes or fetches.
+- `pnpm audit`, `npm audit` or `pip-audit`, for the dependency audit described below.
+- The test command given to `ledger.py --run`, when Claude or you ask for a decision to be verified. It runs
+  in your project with your permissions.
+
+The two slash commands, `baseline` and `evidence-pack`, let Claude run `python3` commands without asking you
+each time while they are in use. The baseline may use that to run a test your project already has.
+
+### What it sends
+
+- **To the package registry:** the dependency audit sends the names and versions of your dependencies to the
+  registry your package manager is set up to use. It runs in the background at most once a day, sooner if a
+  lockfile changed, and each time you build the evidence pack. For a `requirements.txt` project, `pip-audit`
+  also works out the full dependency list, which can download packages and run their build steps. Setting
+  `"dependency_audit": false` in `security/profile.json` turns off the background audit. Building the pack
+  still runs it.
+- **To Claude, as part of your conversation:** the project profile, the practices and questions for a topic,
+  decisions already in the ledger for that topic, file names and line numbers of findings, new dependency advisories, and notes about what was stopped. A
+  secret that Sheriff recognises is named by its kind and its value is left out.
+
+Sheriff makes no other network calls of its own. A test command you have it run may make some.
+
+### Prompts it submits for you
+
+Only when you press a button:
+
+- **Ask Claude** submits the open question's number, subject and text from the ledger. It asks Claude to
+  propose what would close it, to ask you before changing code, and to record the answer with `ledger.py`.
+- **Run baseline** runs `/sheriff-security-guardrail:baseline`, as if you had typed it.
+
+If a prompt can't be submitted, its text is put in the prompt box for you to send.
+
+### What it reads and stores
+
+Sheriff reads your project's source files, manifests and git changes. It reads environment variable names, or
+the names in a `.env` file, only when `read_guard.py envnames` or `read_guard.py names` is run, and it prints
+no values. It doesn't collect or use your credentials.
+
+| Where | What | Kept until |
+|---|---|---|
+| `security/ledger.json` | Decisions, questions, file names and the test commands that were run | You delete it |
+| `security/profile.json` | The project profile and your settings | You delete it |
+| `security/evidence-pack/` | The generated pack | You delete it or build it again |
+| `sheriff-security-guardrail/` in the system's temporary folder | Session state (topics, file paths, hashes of lines you had already changed), the last audit result, and the kinds of value or file names that were stopped | The system clears its temporary folder, or you delete it |
+
+The files in `security/` are part of your project, so they are committed if you commit them. Sheriff does not
+remove any of these files when you uninstall it.
+
+## Running from a clone
+
+To try Sheriff without installing it:
 
 ```bash
 git clone https://github.com/bcanustundag/sheriff-security-guardrail
 claude --plugin-dir ./sheriff-security-guardrail
 ```
-
-Then ask for something like "add a signup form that stores email and phone", and afterwards run
-`/sheriff-security-guardrail:evidence-pack`.
 
 The scripts also run on their own (Python 3.9+, no dependencies):
 

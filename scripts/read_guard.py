@@ -3,7 +3,7 @@
 
 A file that exists to hold credentials (.env, a private key, a credentials file)
 is not read into the conversation, and neither is a dump of the environment
-(`printenv`, a bare `env`, `echo $API_KEY`) or of a tool's stored token. Claude
+(`printenv`, a bare `env`, an echo of a variable named like a key) or of a tool's stored token. Claude
 is told to work from the names instead:
 
   read_guard.py names FILE      print the variable names in an env file, no values
