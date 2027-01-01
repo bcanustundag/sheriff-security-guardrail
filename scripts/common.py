@@ -111,6 +111,20 @@ def match_topics(text, topics, vocabulary=None):
     return [topic for _, topic in scored]
 
 
+def is_small(text, vocabulary):
+    """True for a request that only asks a question or only changes how something looks. Nothing is
+    raised for it; if the code then touches a topic after all, the check after the edit says so."""
+    text = text.replace("İ", "i").lower().strip()
+
+    def has(name, form=r"\b(?:%s)\b"):
+        return name in vocabulary and re.search(form % vocabulary[name], text) is not None
+
+    if has("build"):
+        return False
+    asks = text.endswith("?") or has("question", r"^\W*(?:%s)\b")
+    return has("cosmetic") or (asks and not has("change"))
+
+
 # --- ledger -----------------------------------------------------------------
 
 def ledger_path(project):

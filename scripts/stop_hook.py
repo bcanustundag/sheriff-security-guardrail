@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Stop hook: before the turn ends, make sure the triggered topics have a decision.
+"""Stop hook: before the turn ends, make sure the topics the code touched have a decision.
+
+A topic the prompt only mentioned is never asked about here.
 
 Only standard and strict topics need one; a strict topic needs a decision that is
 verified by a check, or left open for the user. Blocks at most once per topic per
@@ -73,7 +75,7 @@ def main():
             "Add a test that proves each one and replace the entry with 'ledger.py resolve --id <D-xxxx> --decision ... "
             "--run \"<test command>\" --status verified', or resolve it to --status open and tell the user what is unproven."
             % ", ".join(unproven))
-    parts.append("Then tell the user what was recorded and what is open.")
+    parts.append("Then tell the user only what is newly open, in one line; if nothing is, do not report on this.")
     print(json.dumps({"decision": "block", "reason": "[sheriff-security-guardrail] " + " ".join(parts)}))
 
 

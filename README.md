@@ -46,10 +46,10 @@ flaws. The limits are spelled out in "Not built yet" at the end.
 |---|---|---|
 | Guard | A prompt that carries a secret or an identity number is stopped before the model sees it, reads of secret files and dumps of the environment are refused, and a secret a command prints is cut from its output. See "Keeping secrets out of the conversation". | `scripts/sensitive.py`, `scripts/prompt_hook.py`, `scripts/read_guard.py`, `scripts/output_guard.py` |
 | Baseline | For an existing project, `/sheriff-security-guardrail:baseline` records once what the code already does, and where the gaps are, so later requests only ask about what is new. | `commands/baseline.md` |
-| Ask | When your prompt touches a security topic, Sheriff adds the matching practices and questions to Claude's context. Each topic is added once per session, three at most per prompt. | `scripts/prompt_hook.py`, `topics.json` |
-| Notice | When changed code touches a topic your request did not mention (a new endpoint, a personal field in the schema, a new package), Sheriff raises the topic right after the edit and names the file that caused it. | `scripts/code_triggers.py`, `scripts/post_edit_hook.py` |
+| Ask | When your prompt mentions a security topic, Sheriff gives Claude a short reminder with the question it carries. Each topic is mentioned once per session, three at most per prompt. Questions and requests that only change how something looks get no reminder. | `scripts/prompt_hook.py`, `topics.json` |
+| Notice | When changed code touches a topic (a new endpoint, a personal field in the schema, a new package), Sheriff raises it in full right after the edit, with its practices and questions, and names the file that caused it. | `scripts/code_triggers.py`, `scripts/post_edit_hook.py` |
 | Build | Claude follows the method in the skill: answer from the code, make the answer true, prove it with a check where possible. | `skills/security-practices/SKILL.md` |
-| Record | Each decision goes into `security/ledger.json` in your project. If files changed (by any tool, shell commands and commits included) and a triggered topic has no decision, Claude is stopped once and asked to record one or mark the topic not applicable. "Not applicable" counts only in the session it was recorded in. | `scripts/ledger.py`, `scripts/stop_hook.py` |
+| Record | Each decision goes into `security/ledger.json` in your project. If files changed (by any tool, shell commands and commits included) and a topic the code touched has no decision, Claude is stopped once and asked to record one or mark the topic not applicable. "Not applicable" counts only in the session it was recorded in. | `scripts/ledger.py`, `scripts/stop_hook.py` |
 | Check | Every changed file is scanned for hardcoded secrets, shell edits included. A finding goes straight back to Claude to remove. | `scripts/checks.py`, `scripts/post_edit_hook.py` |
 | Show | A band above the prompt and a panel beside the chat. See "The band and the panel". | `hooks/register.tsx` |
 | Prove | `/sheriff-security-guardrail:evidence-pack` builds the pack from the ledger. | `scripts/build_pack.py` |
@@ -66,6 +66,13 @@ confirm anything. Fixed rules in `scripts/project_profile.py` turn what it found
 | standard | Decision required |
 | light | Practices injected, nothing to record |
 | off | Topic skipped (only by hand) |
+
+The level applies once the code touches the topic. A prompt that only mentions it gets the same short
+reminder at every level except off.
+
+- In a finance app, personal data, sign-in, access control and secrets are strict. Input handling, uploads
+  and logging are standard. In health and education apps those are strict too. Payments make secrets,
+  third parties and abuse strict in any app.
 
 - If you state a fact in the conversation (`domain`, `stage`, `exposure`), Claude can record it with your
   words as the reason. Those facts survive rescans.
@@ -184,7 +191,7 @@ Everything Sheriff starts is a script in this repository, run with `python3`, or
 
 | When | What runs |
 |---|---|
-| You send a prompt | `prompt_hook.py` checks it for secrets, scans the project once per session and picks the topics that match |
+| You send a prompt | `prompt_hook.py` checks it for secrets, scans the project once per session and picks the topics to remind Claude of |
 | Claude is about to use Read or Bash | `read_guard.py` decides whether the call would show a secret |
 | Claude has used Edit, Write, NotebookEdit or Bash | `post_edit_hook.py` scans the changed files and cleans the command's output |
 | Claude is about to end its turn | `stop_hook.py` looks for topics that have no decision |
@@ -269,6 +276,8 @@ clause each topic supports is in `regulations.json`.
 - `keywords`: enough on their own; a plural also counts
 - `patterns`: regular expressions, with `{person}`, `{contact}`, `{see}` and `{cosmetic}` filled in from `vocabulary`
 - `weak`: ambiguous words such as "comment", ignored when the request only changes how something looks
+- `question`, `build` and `change` in `vocabulary`: a prompt that asks a question, or has a `cosmetic` word,
+  gets no reminder unless it also has a `build` word (or, for a question, a `change` word)
 - `code`: rules for changed code. `path`, `added` (one added line) and `file` (the whole file) are regular
   expressions that must all match; `fresh` skips a name that was also on a removed line, such as a version bump
 
@@ -304,7 +313,8 @@ claude plugin test .                    # the band and the panel
   not checked.
 - Topic detection is pattern matching on the prompt and on added lines. The code rules know common
   JavaScript, TypeScript, Python, Go and SQL forms. A rule removed or loosened inside an existing function
-  goes unnoticed.
+  goes unnoticed. In that case a prompt that mentions the topic still gets the reminder, but no decision
+  is required at the end of the turn.
 - "Behind a login" is found by pattern. The scan reads exceptions in a Next.js `matcher` and Express
   route order. For Django, FastAPI and exceptions written as code it reads nothing, and it cannot tell
   whether a route it names protects itself some other way.

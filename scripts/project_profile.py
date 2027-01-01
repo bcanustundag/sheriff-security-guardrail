@@ -362,6 +362,9 @@ def compute_levels(facts, overrides, topic_ids):
     sensitive = "special" in data or domain in ("health", "finance", "education")
     personal = bool(data & {"personal", "special", "payment"})
     why_sensitive = "%s domain" % domain if domain in ("health", "finance", "education") else "special-category data"
+    # A finance app is strict where a mistake exposes people or money: personal data, sign-in, access and
+    # secrets. Its other topics need a decision, but not a proof.
+    broad = "special" in data or domain in ("health", "education")
     out = {}
 
     def put(topic, level, reason):
@@ -395,14 +398,14 @@ def compute_levels(facts, overrides, topic_ids):
         put("secrets", "standard", "default")
 
     if sensitive:
-        put("input-handling", "strict", why_sensitive)
+        put("input-handling", "strict" if broad else "standard", why_sensitive)
     elif feats & {"web", "database"}:
         put("input-handling", "standard", "a web app or database takes input")
     else:
         put("input-handling", "light", "no web app or database found")
 
     if "upload" in feats:
-        put("file-upload", "strict" if sensitive else "standard",
+        put("file-upload", "strict" if broad else "standard",
             "uploads found" + (", " + why_sensitive if sensitive else ""))
     else:
         put("file-upload", "light", "no upload handling found")
@@ -415,7 +418,7 @@ def compute_levels(facts, overrides, topic_ids):
         put("third-party", "light", "no external services found")
 
     if sensitive:
-        put("logging", "strict", why_sensitive)
+        put("logging", "strict" if broad else "standard", why_sensitive)
     elif stage == "production":
         put("logging", "standard", "the app is deployed")
     else:

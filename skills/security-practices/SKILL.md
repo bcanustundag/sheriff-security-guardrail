@@ -20,12 +20,13 @@ them true in the code, and record them.
    a test that user A cannot read user B's record.
 5. **Record it.** One ledger entry per decision (command below). For `verified`, give the check with `--run`:
    the ledger runs it and records the entry only if it passes. Mark it `open` if the user still has to decide.
-6. **Report.** In your final message, list what you recorded and what is open.
+6. **Report.** In your final message, name only what is newly open, in one line. If nothing is, say nothing about it.
 
 Keep it proportionate: two or three decisions per feature is normal. Do not record trivia.
 
-Topics are raised from the request and from the code as you change it. One raised after an edit names the file and
-what was found: deal with it then, while the code is open.
+A request that mentions a topic gets a short reminder; record something only if the change settles it. When the code
+you change touches a topic, it is raised in full with the file and what was found: deal with it then, while the code
+is open.
 
 ## Topics and the question each one carries
 
@@ -47,7 +48,7 @@ The full practices and keywords are in `${CLAUDE_PLUGIN_ROOT}/topics.json`. Read
 
 The plugin scans the project folder on the first prompt of a session and writes `security/profile.json`:
 the domain, the data held, the features found, the stage and the exposure. Fixed rules turn that into a
-level per topic, and the level is shown beside each topic when it is injected.
+level per topic, and the level is shown beside each topic when the code raises it.
 
 | Level | What it asks of you |
 |---|---|

@@ -329,10 +329,13 @@ class DailyAudit(Project):
         self.assertFalse(self.audit.start_if_due(self.project))
 
 
+ENDPOINT = "app.post('/things', save)\n"
+
+
 class ShellEdits(Project):
     def test_a_file_written_by_a_command_counts_and_is_scanned(self):
         self.prompt("Add an api endpoint")
-        self.write("src/new.js", 'const apiKey = "%s"\n' % Secrets.VALUE)
+        self.write("src/new.js", ENDPOINT + 'const apiKey = "%s"\n' % Secrets.VALUE)
         said = self.bash()
         self.assertIn("Possible hardcoded secret", said)
         self.assertNotIn(Secrets.VALUE, said)
@@ -341,8 +344,9 @@ class ShellEdits(Project):
 
     def test_committed_work_counts(self):
         self.prompt("Add an api endpoint")
-        self.write("src/new.js", "x")
+        self.write("src/new.js", ENDPOINT)
         self.commit()
+        self.bash()
         self.assertIn("access-control", self.hook("stop_hook.py"))
 
     def test_the_users_earlier_uncommitted_work_does_not_count(self):
@@ -353,7 +357,8 @@ class ShellEdits(Project):
 
     def test_a_shell_edit_after_a_slash_command_counts(self):
         self.prompt("/something")
-        self.write("src/new.js", "x")
+        self.write("src/new.js", ENDPOINT)
+        self.bash()
         self.prompt("Add an api endpoint")
         self.assertIn("access-control", self.hook("stop_hook.py"))
 
@@ -438,10 +443,20 @@ class CodeTriggers(Project):
         self.write("src/actions.js", ACTION.replace("return id", "return id + 1"))
         self.assertEqual("", self.edit("src/actions.js"))
 
-    def test_a_topic_the_request_raised_is_not_repeated(self):
+    def test_a_reminder_does_not_stand_in_for_the_full_topic(self):
         self.prompt("Add an api endpoint")
         self.write("src/actions.js", ACTION)
-        self.assertEqual("", self.edit("src/actions.js"))
+        self.assertIn("Decide and record", self.context(self.edit("src/actions.js")))
+        self.write("src/actions.js", ACTION + ACTION.replace("removeThing", "addThing"))
+        self.assertEqual("", self.edit("src/actions.js"), "raised once")
+
+    def test_an_edit_that_touches_many_topics_raises_them_all(self):
+        self.prompt(self.QUIET)
+        self.write("src/actions.js", ACTION + "await bcrypt.hash(p, 10)\nconst k = process.env.A_KEY\n"
+                   "el.innerHTML = x\nawait fetch('https://api.example.com')\n")
+        said = self.context(self.edit("src/actions.js"))
+        for title in ("Access control", "Authentication", "Secrets", "Input handling", "Third parties"):
+            self.assertIn("## " + title, said)
 
     def test_a_secret_and_a_topic_in_one_edit_are_both_reported(self):
         self.prompt(self.QUIET)
@@ -464,17 +479,56 @@ class CodeTriggers(Project):
         self.assertIn("server action", self.context(said))
 
 
+class Quiet(Project):
+    def setUp(self):
+        super().setUp()
+        self.prompt("hello")  # the first prompt also carries the project profile
+
+    def test_questions_and_cosmetic_requests_add_nothing(self):
+        for text in ("Change the login button color to blue", "Fix the typo on the login page",
+                     "Explain how the webhook works", "Why is the sign in page slow?",
+                     "Bu endpoint nasıl çalışıyor?", "Giriş yap butonunun rengini değiştir"):
+            self.assertTrue(topics_for(text), text)
+            self.assertEqual("", self.prompt(text), text)
+
+    def test_building_something_is_not_small(self):
+        for text in ("Add a signup form with blue labels", "How about you add a login page?",
+                     "Can you make the endpoint public?", "Hide the password label from partners",
+                     "Explain the login bug and fix it", "Giriş yap sayfası ekle, başlık mavi olsun"):
+            self.assertFalse(common.is_small(text, CONFIG["vocabulary"]), text)
+
+    def test_a_mention_is_a_short_reminder_given_once(self):
+        said = self.prompt("Move the logout button to the right")
+        self.assertIn("Authentication and sessions", said)
+        self.assertNotIn("Practices:", said)
+        self.assertLess(len(said.split()), 90)
+        self.assertEqual("", self.prompt("Move the logout button to the left"))
+
+    def test_a_mention_alone_never_stops_the_turn(self):
+        self.prompt("Move the logout button to the right")
+        self.write("src/menu.js", "export const side = 'right'\n")
+        self.assertEqual("", self.edit("src/menu.js"))
+        self.assertEqual("", self.hook("stop_hook.py"))
+
+    def test_code_is_still_checked_after_a_cosmetic_request(self):
+        self.prompt("Change the login button color to blue")
+        self.write("src/new.js", ENDPOINT)
+        self.assertIn("a new endpoint in src/new.js", self.edit("src/new.js"))
+        self.assertIn("no decision is recorded for: access-control", self.hook("stop_hook.py"))
+
+
 class StopHook(Project):
     def build(self, session):
         self.prompt("Add an api endpoint", session=session)
-        self.write("src/%s.js" % session, "x")
+        self.write("src/%s.js" % session, ENDPOINT)
         self.edit("src/%s.js" % session, session=session)
 
     def test_an_old_not_applicable_does_not_answer_for_a_new_change(self):
         self.ledger("skip", "--topic", "access-control", "--reason", "static page")
         self.age_ledger()
-        self.assertIn("decide again", self.prompt("Add an api endpoint", session="b"))
-        self.write("src/b.js", "x")
+        self.prompt("Add an api endpoint", session="b")
+        self.write("src/b.js", ENDPOINT)
+        self.assertIn("decide again", self.edit("src/b.js", session="b"))
         self.assertIn("no decision is recorded for: access-control", self.hook("stop_hook.py", session="b"))
 
     def test_an_old_decision_is_reviewed_once_when_strict(self):
@@ -575,6 +629,13 @@ class Exposure(Project):
         base.update(facts)
         topics = [t["id"] for t in common.load_topics()["topics"]]
         return {k: v["level"] for k, v in project_profile.compute_levels(base, {}, topics).items()}
+
+    def test_finance_is_strict_only_where_people_or_money_are_exposed(self):
+        feats = ["web", "auth", "database", "upload"]
+        strict = {k for k, v in self.levels(domain="finance", features=feats).items() if v == "strict"}
+        self.assertEqual({"personal-data", "authentication", "access-control", "secrets"}, strict)
+        health = self.levels(domain="health", data=["personal", "special"], features=feats)
+        self.assertEqual({"strict"}, {health[k] for k in ("input-handling", "file-upload", "logging")})
 
     def test_a_web_app_with_no_gate_is_public(self):
         self.write("public/index.html", "<form></form>")

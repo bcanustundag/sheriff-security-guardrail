@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
-"""UserPromptSubmit hook: add the practices and questions that match the request.
+"""UserPromptSubmit hook: remind Claude of the security topics a request mentions.
 
 On the first prompt of a session the project folder is scanned and its profile is
 written to security/profile.json; nobody is asked. The profile sets a level per
-topic, and the level decides how much is injected and whether a decision must be
-recorded:
+topic, and the level decides what is asked once the code touches that topic
+(post_edit_hook.py):
 
   strict    practices, questions, and each decision must be proven by a check
   standard  practices and questions; a decision must be recorded
   light     practices only; nothing to record
   off       nothing
 
-Each topic is injected once per session, at most three per prompt. Anything printed
+A prompt only gets a short reminder, once per topic per session and at most three per
+prompt. Questions and cosmetic requests get none. Anything printed
 here is added to Claude's context next to the user's prompt; the prompt is unchanged.
 """
 import json
@@ -128,16 +129,10 @@ def main():
         pass  # the audit must never get in the way of the prompt
 
     config = common.load_topics()
-    fresh = topic_context.choose(
-        common.match_topics(prompt, config["topics"], config.get("vocabulary", {})), levels, state)
-    if fresh:
-        lines += [
-            "[sheriff-security-guardrail] This request touches security or privacy. Give the points below the same",
-            "weight as the functional requirements.",
-            "",
-        ]
-        lines += topic_context.render(project, fresh)
-        topic_context.mark(state, fresh)
+    vocabulary = config.get("vocabulary", {})
+    if not common.is_small(prompt, vocabulary):
+        lines += topic_context.remind(
+            project, common.match_topics(prompt, config["topics"], vocabulary), levels, state)
 
     notice = None
     if found["warn"] and not override:

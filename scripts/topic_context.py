@@ -16,7 +16,8 @@ def level_for(levels, topic_id):
 
 
 def choose(candidates, levels, state):
-    """[(topic, level, reason)] for the topics not raised yet in this session, three at most."""
+    """[(topic, level, reason)] for the topics the code touches that were not raised yet in this session.
+    A topic the prompt hook only reminded of still counts as new here."""
     seen = set(state["topics"]) | set(state.get("light", []))
     fresh = []
     for topic in candidates:
@@ -25,9 +26,24 @@ def choose(candidates, levels, state):
         level, reason = level_for(levels, topic["id"])
         if level != "off":
             fresh.append((topic, level, reason))
-        if len(fresh) == MAX_TOPICS:
-            break
     return fresh
+
+
+def remind(project, candidates, levels, state):
+    """A short reminder for topics a prompt mentions, three at most, each once per session. Words alone
+    do not show that anything will change, so no decision is required until the code touches the topic."""
+    seen = set(state["topics"]) | set(state.get("light", [])) | set(state.get("hinted", []))
+    fresh = [t for t in candidates if t["id"] not in seen and level_for(levels, t["id"])[0] != "off"][:MAX_TOPICS]
+    if not fresh:
+        return []
+    state.setdefault("hinted", []).extend(t["id"] for t in fresh)
+    lines = ["[sheriff-security-guardrail] This request may touch security or privacy. Keep in mind:"]
+    lines += ["- %s (%s): %s" % (t["title"], t["id"], t["questions"][0]) for t in fresh]
+    lines.append("If your change settles one of these, record it: python3 \"%s\" add --project \"%s\" --topic <id> "
+                 "--subject ... --decision ... (--status open if the user must decide). Otherwise carry on "
+                 "without mentioning this."
+                 % (os.path.join(common.PLUGIN_ROOT, "scripts", "ledger.py"), project))
+    return lines
 
 
 def render(project, fresh):
@@ -77,7 +93,7 @@ def render(project, fresh):
             "   Give a command that would fail if the decision were broken. Otherwise leave the default (self-attested),",
             "   or --status open for a question the user still has to answer.",
             "   If a topic does not apply, record that instead: replace 'add' with 'skip --topic <id> --reason \"<why>\"'.",
-            "4. In your final message, tell the user which decisions you recorded and which are still open.",
+            "4. In your final message, name only what is newly open, in one line. If nothing is, do not report on this.",
         ]
 
     return lines

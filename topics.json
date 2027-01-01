@@ -3,7 +3,10 @@
     "person": "customers?|clients?|leads?|contacts?|users?|employees?|staff|members?|partners?|people|persons?|patients?|students?|subscribers?|visitors?|recipients?|suppliers?|managers?|technicians?|installers?|guests?|admins?|viewers?|teammates?|sales ?(?:people|persons?|reps?)|müşteri\\w*|kullanıcı\\w*|çalışan\\w*|kişi\\w*|personel\\w*|hasta\\w*|öğrenci\\w*|bayi\\w*",
     "contact": "e-?mails?|phones?|mobile numbers?|contact (?:details?|info\\w*|data)|addresses|(?:home|postal|billing|delivery) address|birth ?\\w*|gps|personal details|id numbers?|telefon\\w*|e-?posta\\w*|adres\\w*|iletişim\\w*|kimlik\\w*",
     "see": "see|view|open|access|read|edit|change|delete|download|export|create|approve|manage|use",
-    "cosmetic": "colou?rs?|rename|labels?|headings?|headers?|typos?|icons?|spacing|padding|margins?|align\\w*|fonts?|wording|tooltips?|dark mode|renk\\w*|reng\\w*|başlı\\w*|yazım|hizala\\w*|simge\\w*"
+    "cosmetic": "colou?rs?|rename|labels?|headings?|headers?|typos?|icons?|spacing|padding|margins?|align\\w*|fonts?|wording|tooltips?|dark mode|renk\\w*|reng\\w*|başlı\\w*|yazım|hizala\\w*|simge\\w*",
+    "question": "why|how|what|where|who|which|when|explain|describe|is|are|does|did|neden|niye|nasıl|nedir|açıkla\\w*",
+    "build": "add|create|build|implement|introduce|store|save|send|let|letting|allow|restrict|prevent|hide|delete|remove|expose|integrate|replace|ekle\\w*|oluştur\\w*|sakla\\w*|kaydet\\w*|gönder\\w*|sil|kaldır\\w*|gizle\\w*",
+    "change": "fix|change|update|make|move|refactor|migrate|switch|use|enable|disable|turn|open|set|write|düzelt\\w*|değiştir\\w*|güncelle\\w*|yap|taşı"
   },
   "topics": [
     {

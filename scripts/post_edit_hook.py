@@ -5,8 +5,8 @@ raise the topics the new code touches.
 The stop hook only asks for decisions when something was actually built. A shell command
 does not say which files it changed, so after Bash the project is compared with its state
 at the start of the session. A secret found in a changed file is sent straight back to
-Claude to remove, once per finding. A topic the code touches and the request did not mention
-(a new endpoint, a personal field in the schema) is raised here, while the code is being written.
+Claude to remove, once per finding. A topic the code touches (a new endpoint, a personal field in
+the schema) is raised here in full, while the code is being written.
 """
 import json
 import os
@@ -47,8 +47,7 @@ def topics_from_code(project, state, data, rels):
     if not fresh:
         return ""
     hits = {topic["id"]: where for topic, where in found}
-    lines = ["[sheriff-security-guardrail] The code you just changed touches security or privacy in a way the request did "
-             "not mention:"]
+    lines = ["[sheriff-security-guardrail] The code you just changed touches security or privacy:"]
     for topic, _, _ in fresh:
         where = "; ".join("%s in %s" % (what, rel) for rel, what in hits[topic["id"]][:3])
         state.setdefault("from_code", {})[topic["id"]] = where
