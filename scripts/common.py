@@ -81,11 +81,25 @@ def _keyword(text, kw):
     return re.search(r"(?<!\w)" + re.escape(kw.lower()) + r"(?:s|es)?(?!\w)", text)
 
 
+def _find(pattern, text, vocabulary):
+    for name, words in vocabulary.items():
+        pattern = pattern.replace("{%s}" % name, "(?:%s)" % words)
+    return re.search(pattern, text, re.S)
+
+
+def is_firm(text, topic, vocabulary):
+    """True when the request itself is the decision: who may see or do something, or deleting or
+    exporting people's data. The code change can be one condition that no code rule recognises."""
+    text = text.replace("İ", "i").lower()
+    return any(_find(p, text, vocabulary) for p in topic.get("firm", []))
+
+
 def match_topics(text, topics, vocabulary=None):
     """Return the topics a request touches, most hits first.
 
     keywords   a word that is enough on its own (a plural also counts)
     patterns   a regular expression; {person}, {contact} and the other names come from "vocabulary"
+    firm       a pattern that also asks for a decision from the prompt alone, see is_firm
     weak       an ambiguous word ("comment", "template"): ignored when the request only changes
                how something looks
     """
@@ -94,15 +108,13 @@ def match_topics(text, topics, vocabulary=None):
     text = text.replace("İ", "i").lower()
 
     def find(pattern):
-        for name, words in vocabulary.items():
-            pattern = pattern.replace("{%s}" % name, "(?:%s)" % words)
-        return re.search(pattern, text, re.S)
+        return _find(pattern, text, vocabulary)
 
     cosmetic = bool(find(r"\b{cosmetic}\b")) if "cosmetic" in vocabulary else False
     scored = []
     for topic in topics:
         hits = sum(1 for kw in topic["keywords"] if _keyword(text, kw))
-        hits += sum(1 for p in topic.get("patterns", []) if find(p))
+        hits += sum(1 for p in topic.get("patterns", []) + topic.get("firm", []) if find(p))
         if not cosmetic:
             hits += sum(1 for kw in topic.get("weak", []) if _keyword(text, kw))
         if hits:

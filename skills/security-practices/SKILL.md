@@ -24,7 +24,8 @@ them true in the code, and record them.
 
 Keep it proportionate: two or three decisions per feature is normal. Do not record trivia.
 
-A request that mentions a topic gets a short reminder; record something only if the change settles it. When the code
+A request that mentions a topic gets a short reminder; record something only if the change settles it. A request that
+changes who may see or do something, or deletes or exports people's data, raises its topic in full. When the code
 you change touches a topic, it is raised in full with the file and what was found: deal with it then, while the code
 is open.
 

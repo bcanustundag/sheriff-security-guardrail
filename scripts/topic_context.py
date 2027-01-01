@@ -16,7 +16,7 @@ def level_for(levels, topic_id):
 
 
 def choose(candidates, levels, state):
-    """[(topic, level, reason)] for the topics the code touches that were not raised yet in this session.
+    """[(topic, level, reason)] for the topics not raised in full yet in this session.
     A topic the prompt hook only reminded of still counts as new here."""
     seen = set(state["topics"]) | set(state.get("light", []))
     fresh = []

@@ -42,10 +42,14 @@
         "\\b{person}\\b.{0,80}\\b{contact}(?!\\w)",
         "\\b{contact}(?!\\w).{0,80}\\b{person}\\b",
         "\\b(?:e-?mail|text|sms|notify|write to)\\b.{0,20}\\b{person}\\b",
-        "\\b(?:export|download)\\w*\\b.{0,30}\\b{person}\\b",
         "\\bbusiness cards?\\b|\\bkartvizit\\w*",
-        "\\bkişisel veri\\w*|\\bkayıt form\\w*",
-        "\\b(?:delete|erase|purge|anonymi[sz]e|forget)\\b.{0,20}\\b{person}\\b"
+        "\\bkişisel veri\\w*|\\bkayıt form\\w*"
+      ],
+      "firm": [
+        "\\b(?:export|download)\\w*\\b.{0,30}\\b{person}\\b",
+        "\\b{person}\\b.{0,60}\\b(?:export|download)\\w*\\b",
+        "\\b(?:delete|erase|purge|anonymi[sz]e|forget)\\b.{0,20}\\b{person}\\b",
+        "\\b{person}\\b.{0,40}\\b(?:sil|silin\\w*|silme\\w*|dışa aktar\\w*|indir\\w*)\\b"
       ],
       "code": [
         {
@@ -141,7 +145,10 @@
         "api endpoint",
         "rest api"
       ],
-      "patterns": [
+      "firm": [
+        "\\bpermissions?\\b|\\baccess (?:rights?|rules?|levels?|control)\\b",
+        "\\b(?:give|grant|revoke|remove)\\b.{0,40}\\baccess\\b",
+        "\\bmake\\b.{0,40}\\bpublic\\b",
         "\\b(?:public|shared|shareable|external|anonymous|guest|signed)\\s+(?:\\w+\\s+){0,2}(?:links?|urls?|pages?|access)\\b",
         "\\bwithout (?:a |an )?(?:log(?:ging)? ?in|sign(?:ing)? ?in|account)\\b",
         "\\b(?:let|allow|only|prevent|stop|block|restrict)\\b.{0,40}\\b{person}\\b.{0,40}\\b{see}\\b",

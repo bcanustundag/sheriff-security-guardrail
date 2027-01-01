@@ -510,6 +510,28 @@ class Quiet(Project):
         self.assertEqual("", self.edit("src/menu.js"))
         self.assertEqual("", self.hook("stop_hook.py"))
 
+    def test_changing_access_or_deleting_people_needs_a_decision_from_the_prompt_alone(self):
+        for i, (text, topic) in enumerate([
+                ("Hide prices from partners", "access-control"),
+                ("Members of no-commercial should not see quote totals", "access-control"),
+                ("Give the sales team access to invoices", "access-control"),
+                ("Make the status endpoint public", "access-control"),
+                ("Kullanıcılar fiyatları göremesin", "access-control"),
+                ("Delete a lead permanently, including photos", "personal-data"),
+                ("Export the customers to Excel", "personal-data"),
+                ("Müşteri kaydını kalıcı olarak sil", "personal-data")]):
+            session = "firm%d" % i
+            self.assertIn("Decide and record", self.prompt(text, session=session), text)
+            self.write("src/a.js", "export const a = %d\n" % (i + 10))  # nothing a code rule knows
+            self.edit("src/a.js", session=session)
+            self.assertIn(topic, self.hook("stop_hook.py", session=session), text)
+
+    def test_asking_about_access_or_sorting_people_does_not(self):
+        for text in ("Can partners see prices?", "Why can users see this page?",
+                     "Sort the customers by email in the table", "Move the logout button to the right",
+                     "The endpoint returns 500, find out why", "Add a tooltip to the upload button"):
+            self.assertNotIn("Decide and record", self.prompt(text, session=text), text)
+
     def test_code_is_still_checked_after_a_cosmetic_request(self):
         self.prompt("Change the login button color to blue")
         self.write("src/new.js", ENDPOINT)

@@ -12,7 +12,8 @@ topic, and the level decides what is asked once the code touches that topic
   off       nothing
 
 A prompt only gets a short reminder, once per topic per session and at most three per
-prompt. Questions and cosmetic requests get none. Anything printed
+prompt. Questions and cosmetic requests get none. A request that changes who may see or do
+something, or deletes or exports people's data, raises the topic in full. Anything printed
 here is added to Claude's context next to the user's prompt; the prompt is unchanged.
 """
 import json
@@ -131,8 +132,14 @@ def main():
     config = common.load_topics()
     vocabulary = config.get("vocabulary", {})
     if not common.is_small(prompt, vocabulary):
-        lines += topic_context.remind(
-            project, common.match_topics(prompt, config["topics"], vocabulary), levels, state)
+        matched = common.match_topics(prompt, config["topics"], vocabulary)
+        firm = topic_context.choose([t for t in matched if common.is_firm(prompt, t, vocabulary)], levels, state)
+        if firm:
+            lines += ["[sheriff-security-guardrail] This request changes who can see or do something, or deletes or "
+                      "exports people's data. Give the points below the same weight as the functional requirements.", ""]
+            lines += topic_context.render(project, firm)
+            topic_context.mark(state, firm)
+        lines += topic_context.remind(project, matched, levels, state)
 
     notice = None
     if found["warn"] and not override:

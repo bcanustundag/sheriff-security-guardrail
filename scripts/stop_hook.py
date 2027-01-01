@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Stop hook: before the turn ends, make sure the topics the code touched have a decision.
+"""Stop hook: before the turn ends, make sure the topics raised in full have a decision.
 
-A topic the prompt only mentioned is never asked about here.
+A topic the prompt hook only reminded of is never asked about here.
 
 Only standard and strict topics need one; a strict topic needs a decision that is
 verified by a check, or left open for the user. Blocks at most once per topic per
